@@ -35,13 +35,13 @@ export default function ConnectedDevicesModal() {
       {/* Mobile backdrop */}
       <div
         onClick={closeDevices}
-        className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 md:hidden animate-in fade-in duration-200"
+        className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[10000] md:hidden animate-in fade-in duration-200"
       />
 
       {/* Modal element */}
       <div
         ref={modalRef}
-        className="fixed inset-x-4 bottom-20 md:inset-x-auto md:bottom-24 md:right-16 z-60 w-auto md:w-80 bg-[#282828] border border-neutral-700/80 rounded-2xl p-4 shadow-2xl text-white select-none animate-in fade-in zoom-in-95 duration-150"
+        className="fixed inset-x-4 bottom-20 md:inset-x-auto md:bottom-24 md:right-16 z-[10001] w-auto md:w-80 bg-[#282828] border border-neutral-700/80 rounded-2xl p-4 shadow-2xl text-white select-none animate-in fade-in zoom-in-95 duration-150"
       >
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2">

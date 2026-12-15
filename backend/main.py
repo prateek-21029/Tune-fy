@@ -531,28 +531,43 @@ def delete_account(
     db.commit()
     return {"status": "deleted"}
 
-# SPOTIFY METADATA SEARCH
+# SPOTIFY / ITUNES SEARCH METADATA WITH FUZZY RANKING
 @app.get("/api/spotify/search")
-def search_spotify_meta(q: str):
+def search_spotify_meta(q: str, artist: Optional[str] = None):
     try:
+        search_term = f"{q} {artist}".strip() if artist else q.strip()
         res = requests.get(
             "https://itunes.apple.com/search",
-            params={"term": q, "media": "music", "entity": "song", "limit": 1},
-            timeout=5
+            params={
+                "term": search_term,
+                "media": "music",
+                "entity": "song",
+                "limit": 8,
+            },
+            timeout=6,
         )
         if res.status_code == 200:
             data = res.json()
-            if data.get("resultCount", 0) > 0:
-                item = data["results"][0]
-                art = item.get("artworkUrl100", "").replace("100x100bb", "600x600bb")
+            results = data.get("results", [])
+            if results:
+                best_match = results[0]
+                if artist:
+                    artist_clean = artist.lower().strip()
+                    for r in results:
+                        if artist_clean in r.get("artistName", "").lower():
+                            best_match = r
+                            break
+
+                art = best_match.get("artworkUrl100", "").replace("100x100bb", "600x600bb")
                 return {
-                    "title": item.get("trackName"),
-                    "artist": item.get("artistName"),
+                    "title": best_match.get("trackName"),
+                    "artist": best_match.get("artistName"),
                     "coverUrl": art,
                 }
-    except Exception:
-        pass
-    return {"title": q, "artist": "", "coverUrl": None}
+    except Exception as e:
+        print(f"Search meta error: {e}")
+
+    return {"title": q, "artist": artist or "", "coverUrl": None}
 
 STOCK_DEMO_TRACKS = [
     {

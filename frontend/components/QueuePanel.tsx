@@ -73,10 +73,10 @@ export default function QueueDrawer() {
       {/* Mobile Backdrop */}
       <div
         onClick={toggleQueue}
-        className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 md:hidden animate-in fade-in duration-200"
+        className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[10000] md:hidden animate-in fade-in duration-200"
       />
 
-      <aside className="fixed inset-x-0 bottom-0 top-16 z-50 md:static md:top-auto md:w-80 md:h-full bg-[#121212] border-t md:border-t-0 md:border-l border-neutral-800 rounded-t-2xl md:rounded-none flex flex-col select-none overflow-hidden p-4 flex-shrink-0 shadow-2xl animate-in slide-in-from-bottom md:animate-none duration-300">
+      <aside className="fixed inset-x-0 bottom-0 top-16 z-[10001] md:static md:top-auto md:w-80 md:h-full bg-[#121212] border-t md:border-t-0 md:border-l border-neutral-800 rounded-t-2xl md:rounded-none flex flex-col select-none overflow-hidden p-4 flex-shrink-0 shadow-2xl animate-in slide-in-from-bottom md:animate-none duration-300">
         {/* Header with Title, Shuffle, Clear, and Close */}
         <div className="flex items-center justify-between mb-4">
           <h3 className="font-bold text-sm text-white">Queue</h3>

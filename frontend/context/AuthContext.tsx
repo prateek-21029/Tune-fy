@@ -47,35 +47,37 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const checkAuthStatus = async () => {
-      const savedToken = localStorage.getItem("token");
-      const savedUser = localStorage.getItem("user");
+      try {
+        const savedToken = localStorage.getItem("token");
+        const savedUser = localStorage.getItem("user");
 
-      if (savedToken && savedUser) {
-        try {
+        if (savedToken && savedUser) {
           setToken(savedToken);
           setUser(JSON.parse(savedUser));
 
-          // Confirm user still exists on backend/Supabase
-          const res = await api.get("/api/auth/me");
+          // Silently verify token with explicit Authorization header
+          const res = await api.get("/api/auth/me", {
+            headers: { Authorization: `Bearer ${savedToken}` },
+          });
           setUser(res.data);
           localStorage.setItem("user", JSON.stringify(res.data));
-        } catch (err) {
-          const status = (err as { response?: { status?: number } })?.response?.status;
-          if (status === 401 || status === 404) {
-            localStorage.removeItem("token");
-            localStorage.removeItem("user");
-            setToken(null);
-            setUser(null);
-          }
         }
+      } catch (err) {
+        const status = (err as { response?: { status?: number } })?.response?.status;
+        // Only clear session if backend explicitly rejects token as invalid/expired (401/404)
+        // Do NOT log out on network hiccups or Render cold starts
+        if (status === 401 || status === 404) {
+          localStorage.removeItem("token");
+          localStorage.removeItem("user");
+          setToken(null);
+          setUser(null);
+        }
+      } finally {
+        setIsLoading(false);
       }
-      setIsLoading(false);
     };
 
     checkAuthStatus();
-
-    // Re-verify authentication state when returning to this browser window
-    // Removed window.addEventListener("focus", checkAuthStatus) so switching apps or tabs never causes a background reload or pauses your music
   }, []);
 
   const openAuthModal = () => setIsAuthModalOpen(true);
@@ -124,16 +126,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const updateProfile = async (data: { displayName?: string; username?: string }) => {
-    const res = await api.patch("/api/auth/profile", data);
+    const activeToken = token || localStorage.getItem("token");
+    const res = await api.patch("/api/auth/profile", data, {
+      headers: activeToken ? { Authorization: `Bearer ${activeToken}` } : {},
+    });
     setUser(res.data);
     localStorage.setItem("user", JSON.stringify(res.data));
   };
 
   const updateAvatar = async (file: File) => {
+    const activeToken = token || localStorage.getItem("token");
     const formData = new FormData();
     formData.append("file", file);
     const res = await api.post("/api/auth/avatar", formData, {
-      headers: { "Content-Type": "multipart/form-data" },
+      headers: {
+        "Content-Type": "multipart/form-data",
+        ...(activeToken ? { Authorization: `Bearer ${activeToken}` } : {}),
+      },
     });
     if (res.data.avatarUrl && user) {
       const updatedUser = { ...user, avatarUrl: res.data.avatarUrl };
@@ -145,14 +154,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const deleteAccount = async () => {
     const activeToken =
       token || (typeof window !== "undefined" ? localStorage.getItem("token") : null);
-
     if (!activeToken) {
       logout();
       return;
     }
-
     try {
-      await api.delete("/api/auth/account");
+      await api.delete("/api/auth/account", {
+        headers: { Authorization: `Bearer ${activeToken}` },
+      });
     } catch (err) {
       const status = (err as { response?: { status?: number } })?.response?.status;
       console.warn("Account was already deleted remotely:", status);
