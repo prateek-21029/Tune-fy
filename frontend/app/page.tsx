@@ -8,10 +8,10 @@ import {
   Heart,
   Music2,
   Clock,
-  UploadCloud,
   FolderHeart,
   CheckCircle2,
   X,
+  RotateCcw,
 } from "lucide-react";
 import api from "../utils/api";
 import TrackMenu from "../components/TrackMenu";
@@ -29,13 +29,14 @@ interface PlaylistSummary {
 }
 
 export default function Home() {
-  const { currentTheme, themeKey } = useTheme();
+  const { currentTheme } = useTheme();
   const router = useRouter();
   const [tracks, setTracks] = useState<Track[]>([]);
   const [playlists, setPlaylists] = useState<PlaylistSummary[]>([]);
   const [isUploadOpen, setIsUploadOpen] = useState(false);
   const [showUploadToast, setShowUploadToast] = useState(false);
   const [recentTrackIds, setRecentTrackIds] = useState<string[]>([]);
+
   const {
     currentTrack,
     isPlaying,
@@ -96,56 +97,34 @@ export default function Home() {
 
   const activeDisplayName = user ? user.displayName || user.username : "";
 
-  // Compute displayed tracks
-  const displayedTracks = useMemo(() => {
-    if (!user) {
-      return tracks;
-    }
+  // Recently played tracks
+  const recentlyPlayedTracks = useMemo(() => {
+    if (!user) return tracks.slice(0, 12);
     if (recentTrackIds.length > 0) {
       const trackMap = new Map(tracks.map((t) => [t.id, t]));
       const resolved = recentTrackIds
         .map((id) => trackMap.get(id))
         .filter((t): t is Track => t !== undefined);
-      if (resolved.length > 0) return resolved.slice(0, 18);
+      if (resolved.length > 0) return resolved.slice(0, 12);
     }
-    return [];
+    return tracks.slice(0, 12);
   }, [user, tracks, recentTrackIds]);
 
-  const handleOpenUpload = () => {
-    if (!user) {
-      if (typeof openAuthModal === "function") openAuthModal();
-      return;
-    }
-    setIsUploadOpen(true);
-  };
+  // Jump Back In: tracks not at the very top of recent history
+  const jumpBackInTracks = useMemo(() => {
+    const recentSet = new Set(recentlyPlayedTracks.slice(0, 3).map((t) => t.id));
+    const others = tracks.filter((t) => !recentSet.has(t.id));
+    return (others.length > 0 ? others : tracks).slice(0, 6);
+  }, [tracks, recentlyPlayedTracks]);
 
   const handleUploadSuccess = () => {
     fetchTracks();
     setShowUploadToast(true);
-    setTimeout(() => {
-      setShowUploadToast(false);
-    }, 4500);
+    setTimeout(() => setShowUploadToast(false), 4500);
   };
 
-  const handlePlayPlaylist = (pl: PlaylistSummary, e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (pl.tracks.length > 0) {
-      playTrack(pl.tracks[0], pl.tracks);
-    }
-  };
-
-  const handlePlayLiked = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    const likedTracks = tracks.filter((t) => likedTrackIds.includes(t.id));
-    if (likedTracks.length > 0) {
-      playTrack(likedTracks[0], likedTracks);
-    }
-  };
-
-  const contrastIconText =
-    themeKey === "white" ? "fill-black text-black" : "fill-black text-black";
-  const buttonTextColor =
-    themeKey === "white" ? "text-black" : "text-black";
+  // Up to 2 custom playlists to complete the compact 2x2 top grid
+  const topPlaylists = playlists.slice(0, 2);
 
   return (
     <div
@@ -156,23 +135,23 @@ export default function Home() {
     >
       <TopHeader />
 
-      {/* Persistent Upload Success Toast Popup */}
+      {/* Upload Success Toast */}
       {showUploadToast && (
-        <div className="fixed top-6 left-1/2 -translate-x-1/2 z-[10002] max-w-sm sm:max-w-md w-[90%] bg-[#1e1e1e]/95 border border-white/10 backdrop-blur-md rounded-2xl shadow-2xl px-4 py-3 flex items-center justify-between gap-3 text-white select-none animate-in fade-in slide-in-from-top-4 duration-300">
+        <div className="fixed top-6 left-1/2 -translate-x-1/2 z-[10002] max-w-sm w-[90%] bg-[#1e1e1e]/95 border border-white/10 backdrop-blur-md rounded-2xl shadow-2xl px-4 py-3 flex items-center justify-between gap-3 text-white animate-in fade-in slide-in-from-top-4 duration-300">
           <div className="flex items-center gap-3 overflow-hidden">
             <CheckCircle2
               className="w-5 h-5 flex-shrink-0"
               style={{ color: currentTheme.primary }}
             />
-            <p className="text-xs sm:text-sm font-medium text-neutral-200">
-              Song uploaded Successfully. View in{" "}
+            <p className="text-xs font-medium text-neutral-200">
+              Song uploaded. View in{" "}
               <button
                 onClick={() => {
                   setShowUploadToast(false);
                   router.push("/playlist/uploads");
                 }}
                 style={{ color: currentTheme.primary }}
-                className="font-bold underline hover:opacity-80 transition inline"
+                className="font-bold underline"
               >
                 Uploaded songs
               </button>
@@ -180,7 +159,7 @@ export default function Home() {
           </div>
           <button
             onClick={() => setShowUploadToast(false)}
-            className="p-1 rounded-full text-neutral-400 hover:text-white hover:bg-white/10 transition flex-shrink-0"
+            className="p-1 rounded-full text-neutral-400 hover:text-white"
           >
             <X className="w-4 h-4" />
           </button>
@@ -193,21 +172,26 @@ export default function Home() {
         onUploadSuccess={handleUploadSuccess}
       />
 
-      <div className="p-8 pt-0 space-y-8">
+      <div
+        className={`px-4 pt-1 space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300 ${
+          currentTrack ? "pb-44" : "pb-24"
+        }`}
+      >
+        {/* Greeting */}
         <div>
-          <h1 className="text-3xl font-extrabold text-white tracking-tight">
+          <h1 className="text-2xl font-extrabold text-white tracking-tight">
             {user ? `${greeting}, ${activeDisplayName}` : greeting}
           </h1>
           {!user && (
             <p className="text-xs text-neutral-400 mt-1">
-              Previewing demo library. Log in to access your personal collection.
+              Log in to access your personal collection.
             </p>
           )}
         </div>
 
-        {/* Quick-Access Top Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-xl">
-          {/* Liked Songs */}
+        {/* Compact 2x2 Quick-Access Grid (4 tiles total) */}
+        <div className="grid grid-cols-2 gap-2">
+          {/* Tile 1: Liked Songs */}
           <div
             onClick={() => {
               if (!user) {
@@ -216,123 +200,178 @@ export default function Home() {
               }
               router.push("/playlist/liked");
             }}
-            className="flex items-center bg-white/5 hover:bg-white/15 rounded-md overflow-hidden transition-all duration-200 group cursor-pointer relative shadow-sm"
+            className="flex items-center bg-white/10 hover:bg-white/15 active:scale-[0.98] rounded-md overflow-hidden transition cursor-pointer h-13"
           >
             <div
               style={{
                 background: `linear-gradient(135deg, ${currentTheme.gradientFrom}, #450af5)`,
               }}
-              className="w-16 h-16 flex items-center justify-center flex-shrink-0"
+              className="w-13 h-13 flex items-center justify-center flex-shrink-0"
             >
-              <Heart className="w-7 h-7 text-white fill-white" />
+              <Heart className="w-5 h-5 text-white fill-white" />
             </div>
-            <div className="px-4 flex-1">
-              <span className="font-bold text-sm text-white line-clamp-1">
-                Liked Songs
-              </span>
-            </div>
-            <button
-              onClick={handlePlayLiked}
-              style={{ backgroundColor: currentTheme.primary }}
-              className="mr-4 w-10 h-10 rounded-full flex items-center justify-center shadow-lg opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 hover:scale-105 active:scale-95 transition-all duration-200"
-              title="Play Liked Songs"
-            >
-              <Play className={`w-4 h-4 translate-x-0.5 ${contrastIconText}`} />
-            </button>
+            <span className="px-2.5 font-bold text-xs text-white line-clamp-2 leading-tight">
+              Liked Songs
+            </span>
           </div>
 
-          {/* Uploaded Songs */}
-          {user && (
+          {/* Tile 2: Uploaded Songs */}
+          <div
+            onClick={() => {
+              if (!user) {
+                if (typeof openAuthModal === "function") openAuthModal();
+                return;
+              }
+              router.push("/playlist/uploads");
+            }}
+            className="flex items-center bg-white/10 hover:bg-white/15 active:scale-[0.98] rounded-md overflow-hidden transition cursor-pointer h-13"
+          >
             <div
-              onClick={() => router.push("/playlist/uploads")}
-              className="flex items-center bg-white/5 hover:bg-white/15 rounded-md overflow-hidden transition-all duration-200 group cursor-pointer relative shadow-sm"
+              style={{
+                background: `linear-gradient(135deg, ${currentTheme.gradientFrom}, #107c41)`,
+              }}
+              className="w-13 h-13 flex items-center justify-center flex-shrink-0"
             >
-              <div
-                style={{
-                  background: `linear-gradient(135deg, ${currentTheme.gradientFrom}, #107c41)`,
-                }}
-                className="w-16 h-16 flex items-center justify-center flex-shrink-0"
-              >
-                <FolderHeart className="w-7 h-7 text-white" />
-              </div>
-              <div className="px-4 flex-1">
-                <span className="font-bold text-sm text-white line-clamp-1">
-                  Uploaded Songs
-                </span>
-              </div>
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (tracks.length > 0) playTrack(tracks[0], tracks);
-                }}
-                style={{ backgroundColor: currentTheme.primary }}
-                className="mr-4 w-10 h-10 rounded-full flex items-center justify-center shadow-lg opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 hover:scale-105 active:scale-95 transition-all duration-200"
-                title="Play Uploaded Songs"
-              >
-                <Play className={`w-4 h-4 translate-x-0.5 ${contrastIconText}`} />
-              </button>
+              <FolderHeart className="w-5 h-5 text-white" />
             </div>
-          )}
+            <span className="px-2.5 font-bold text-xs text-white line-clamp-2 leading-tight">
+              Uploads
+            </span>
+          </div>
+
+          {/* Tiles 3 & 4: First 2 Custom Playlists */}
+          {topPlaylists.map((pl) => (
+            <div
+              key={pl.id}
+              onClick={() => router.push(`/playlist/${pl.id}`)}
+              className="flex items-center bg-white/10 hover:bg-white/15 active:scale-[0.98] rounded-md overflow-hidden transition cursor-pointer h-13"
+            >
+              <div className="w-13 h-13 bg-neutral-800 flex items-center justify-center flex-shrink-0 overflow-hidden">
+                {pl.coverUrl ? (
+                  <img
+                    src={pl.coverUrl}
+                    alt={pl.name}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <Music2 className="w-5 h-5 text-neutral-500" />
+                )}
+              </div>
+              <span className="px-2.5 font-bold text-xs text-white line-clamp-2 leading-tight">
+                {pl.name}
+              </span>
+            </div>
+          ))}
         </div>
 
-        {/* Shelf: Recently Played for users, Featured Tracks for guests */}
-        <section>
-          <div className="flex items-center justify-between mb-4">
-            <div className="flex items-center gap-2.5">
-              <Clock
-                className="w-5 h-5"
+        {/* Jump Back In (compact vertical list) */}
+        {jumpBackInTracks.length > 0 && (
+          <section className="animate-in fade-in slide-in-from-bottom-3 duration-500">
+            <div className="flex items-center gap-2 mb-3">
+              <RotateCcw
+                className="w-4 h-4"
                 style={{ color: currentTheme.primary }}
               />
-              <h2 className="text-xl font-bold text-white tracking-tight">
-                {user ? "Recently Played" : "Featured Tracks"}
+              <h2 className="text-base font-bold text-white tracking-tight">
+                Jump Back In
               </h2>
-              <span className="text-xs bg-white/10 text-neutral-300 font-semibold px-2 py-0.5 rounded-full">
-                {displayedTracks.length}
-              </span>
             </div>
-
-            {user && (
-              <button
-                onClick={handleOpenUpload}
-                style={{ backgroundColor: currentTheme.primary }}
-                className={`text-xs font-bold ${buttonTextColor} px-4 py-2 rounded-full flex items-center gap-1.5 transition hover:opacity-90 shadow-md active:scale-95`}
-              >
-                <UploadCloud className="w-3.5 h-3.5" />
-                <span>Upload Song</span>
-              </button>
-            )}
-          </div>
-
-          {displayedTracks.length === 0 ? (
-            <div className="text-neutral-400 text-sm py-12 bg-white/5 rounded-xl text-center flex flex-col items-center justify-center gap-3 border border-dashed border-neutral-800">
-              <p>
-                {user
-                  ? "No songs played yet. Click 'Upload Song' or play a track to start your history!"
-                  : "No demo songs available."}
-              </p>
-              {user && (
-                <button
-                  onClick={handleOpenUpload}
-                  style={{ backgroundColor: currentTheme.primary }}
-                  className={`px-4 py-2 ${buttonTextColor} font-bold text-xs rounded-full transition hover:opacity-90 shadow-md active:scale-95`}
-                >
-                  Upload Your First Song
-                </button>
-              )}
-            </div>
-          ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-5">
-              {displayedTracks.map((track) => {
+            <div className="space-y-1.5">
+              {jumpBackInTracks.map((track) => {
                 const isCurrent = currentTrack?.id === track.id;
                 const isLiked = likedTrackIds.includes(track.id);
-
                 return (
                   <div
                     key={track.id}
-                    onClick={() => playTrack(track, displayedTracks)}
-                    className="bg-[#181818] hover:bg-[#282828] p-3.5 rounded-lg transition-all duration-300 group cursor-pointer flex flex-col shadow-sm"
+                    onClick={() => playTrack(track, jumpBackInTracks)}
+                    className="flex items-center gap-3 p-1.5 rounded-lg hover:bg-white/10 active:bg-white/15 transition cursor-pointer"
                   >
-                    <div className="relative aspect-square w-full mb-3 shadow rounded-md overflow-hidden bg-neutral-800">
+                    <img
+                      src={track.coverUrl}
+                      alt={track.title}
+                      className="w-11 h-11 rounded object-cover bg-neutral-800 flex-shrink-0"
+                    />
+                    <div className="flex-1 min-w-0">
+                      <p
+                        className="text-xs font-bold truncate"
+                        style={{
+                          color: isCurrent ? currentTheme.primary : "white",
+                        }}
+                      >
+                        {track.title}
+                      </p>
+                      <p className="text-[11px] text-neutral-400 truncate">
+                        {track.artist}
+                      </p>
+                    </div>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (!user) {
+                          if (typeof openAuthModal === "function")
+                            openAuthModal();
+                          return;
+                        }
+                        toggleLike(track.id);
+                      }}
+                      className="p-1.5 text-neutral-400"
+                    >
+                      <Heart
+                        className="w-4 h-4"
+                        style={{
+                          fill: isLiked ? currentTheme.primary : "none",
+                          color: isLiked
+                            ? currentTheme.primary
+                            : "currentColor",
+                        }}
+                      />
+                    </button>
+                    {user && track.userId == user.id && (
+                      <TrackMenu
+                        trackId={track.id}
+                        trackTitle={track.title}
+                        trackArtist={track.artist}
+                        trackCoverUrl={track.coverUrl}
+                        onTrackUpdated={fetchTracks}
+                        onTrackDeleted={fetchTracks}
+                      />
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* Recently Played (compact horizontal scroll row) */}
+        <section className="animate-in fade-in slide-in-from-bottom-4 duration-500">
+          <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center gap-2">
+              <Clock
+                className="w-4 h-4"
+                style={{ color: currentTheme.primary }}
+              />
+              <h2 className="text-base font-bold text-white tracking-tight">
+                Recently Played
+              </h2>
+            </div>
+          </div>
+
+          {recentlyPlayedTracks.length === 0 ? (
+            <div className="text-neutral-400 text-xs py-8 bg-white/5 rounded-xl text-center border border-dashed border-neutral-800">
+              No songs played yet. Tap Upload below to add your first song!
+            </div>
+          ) : (
+            <div className="flex gap-3 overflow-x-auto pb-2 -mx-4 px-4 scrollbar-hide">
+              {recentlyPlayedTracks.map((track) => {
+                const isCurrent = currentTrack?.id === track.id;
+                return (
+                  <div
+                    key={track.id}
+                    onClick={() => playTrack(track, recentlyPlayedTracks)}
+                    className="w-28 flex-shrink-0 cursor-pointer group"
+                  >
+                    <div className="relative aspect-square w-full mb-1.5 rounded-md overflow-hidden bg-neutral-800 shadow">
                       <img
                         src={track.coverUrl}
                         alt={track.title}
@@ -344,138 +383,40 @@ export default function Home() {
                           if (isCurrent) {
                             togglePlay();
                           } else {
-                            playTrack(track, displayedTracks);
+                            playTrack(track, recentlyPlayedTracks);
                           }
                         }}
                         style={{ backgroundColor: currentTheme.primary }}
-                        className={`absolute bottom-2 right-2 w-11 h-11 rounded-full flex items-center justify-center shadow-xl transition-all duration-300 ${
+                        className={`absolute bottom-1.5 right-1.5 w-8 h-8 rounded-full flex items-center justify-center shadow-lg transition ${
                           isCurrent && isPlaying
-                            ? "opacity-100 translate-y-0"
-                            : "opacity-0 translate-y-2 group-hover:opacity-100 group-hover:translate-y-0"
-                        } hover:scale-105 active:scale-95`}
+                            ? "opacity-100"
+                            : "opacity-0 group-hover:opacity-100"
+                        }`}
                       >
                         {isCurrent && isPlaying ? (
-                          <Pause className={`w-4 h-4 ${contrastIconText}`} />
+                          <Pause className="w-3.5 h-3.5 fill-black text-black" />
                         ) : (
-                          <Play
-                            className={`w-4 h-4 translate-x-0.5 ${contrastIconText}`}
-                          />
+                          <Play className="w-3.5 h-3.5 fill-black text-black translate-x-0.5" />
                         )}
                       </button>
                     </div>
-
-                    <div className="flex-1 flex flex-col justify-between">
-                      <div>
-                        <h3
-                          style={{
-                            color: isCurrent ? currentTheme.primary : "white",
-                          }}
-                          className="font-bold text-xs truncate"
-                        >
-                          {track.title}
-                        </h3>
-                        <p className="text-[11px] text-neutral-400 mt-0.5 truncate">
-                          {track.artist}
-                        </p>
-                      </div>
-
-                      <div className="flex items-center justify-between mt-2 pt-1 border-t border-white/5">
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            if (!user) {
-                              if (typeof openAuthModal === "function")
-                                openAuthModal();
-                              return;
-                            }
-                            toggleLike(track.id);
-                          }}
-                          className="text-neutral-400 hover:text-white transition p-1"
-                        >
-                          <Heart
-                            className="w-3.5 h-3.5"
-                            style={{
-                              fill: isLiked ? currentTheme.primary : "none",
-                              color: isLiked
-                                ? currentTheme.primary
-                                : "currentColor",
-                            }}
-                          />
-                        </button>
-
-                        {user && track.userId === user.id && (
-                          <TrackMenu
-                            trackId={track.id}
-                            trackTitle={track.title}
-                            trackArtist={track.artist}
-                            trackCoverUrl={track.coverUrl}
-                            onTrackUpdated={fetchTracks}
-                            onTrackDeleted={fetchTracks}
-                          />
-                        )}
-                      </div>
-                    </div>
+                    <p
+                      className="text-xs font-bold truncate"
+                      style={{
+                        color: isCurrent ? currentTheme.primary : "white",
+                      }}
+                    >
+                      {track.title}
+                    </p>
+                    <p className="text-[11px] text-neutral-400 truncate">
+                      {track.artist}
+                    </p>
                   </div>
                 );
               })}
             </div>
           )}
         </section>
-
-        {/* Playlists Shelf */}
-        {playlists.length > 0 && (
-          <section className="pb-8">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-xl font-bold text-white hover:underline cursor-pointer">
-                Your Playlists
-              </h2>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-5">
-              {playlists.map((pl) => (
-                <div
-                  key={pl.id}
-                  onClick={() => router.push(`/playlist/${pl.id}`)}
-                  className="bg-[#181818] hover:bg-[#282828] p-3.5 rounded-lg transition-all duration-300 group cursor-pointer flex flex-col shadow-sm"
-                >
-                  <div className="relative aspect-square w-full mb-3 shadow rounded-md overflow-hidden bg-neutral-800 flex items-center justify-center">
-                    {pl.coverUrl ? (
-                      <img
-                        src={pl.coverUrl}
-                        alt={pl.name}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <Music2 className="w-12 h-12 text-neutral-600" />
-                    )}
-
-                    {pl.tracks.length > 0 && (
-                      <button
-                        onClick={(e) => handlePlayPlaylist(pl, e)}
-                        style={{ backgroundColor: currentTheme.primary }}
-                        className="absolute bottom-2 right-2 w-11 h-11 rounded-full flex items-center justify-center shadow-xl transition-all duration-300 opacity-0 translate-y-2 group-hover:opacity-100 group-hover:translate-y-0 hover:scale-105 active:scale-95"
-                      >
-                        <Play
-                          className={`w-4 h-4 translate-x-0.5 ${contrastIconText}`}
-                        />
-                      </button>
-                    )}
-                  </div>
-
-                  <div>
-                    <h3 className="font-bold text-xs text-white truncate">
-                      {pl.name}
-                    </h3>
-                    <p className="text-[11px] text-neutral-400 mt-0.5 truncate">
-                      By {activeDisplayName || "You"} • {pl.tracks.length}{" "}
-                      {pl.tracks.length === 1 ? "song" : "songs"}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
       </div>
     </div>
   );

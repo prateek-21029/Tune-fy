@@ -9,9 +9,11 @@ import {
   Image as ImageIcon,
   LogIn,
   Check,
+  Sparkles,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
+import { saveTrackToLocalVault } from "../utils/localVault";
 
 interface UploadModalProps {
   isOpen: boolean;
@@ -46,8 +48,13 @@ export default function UploadModal({
   const [artist, setArtist] = useState("");
   const [detectedDuration, setDetectedDuration] = useState<number>(210);
 
+  // Two modes: "auto" (auto-fetch best match) | "manual" (separate search box to override)
+  const [matchMode, setMatchMode] = useState<"auto" | "manual">("auto");
+  const [manualQuery, setManualQuery] = useState("");
   const [searchCandidates, setSearchCandidates] = useState<SearchCandidate[]>([]);
   const [isSearching, setIsSearching] = useState(false);
+  const [autoFetchNote, setAutoFetchNote] = useState("");
+
   const [isUploading, setIsUploading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [showLoginPrompt, setShowLoginPrompt] = useState(false);
@@ -62,6 +69,8 @@ export default function UploadModal({
         setCoverFile(null);
       }
       setSearchCandidates([]);
+      setAutoFetchNote("");
+      setManualQuery("");
     }
   }, [isOpen, initialTitle, initialArtist, initialCoverUrl]);
 
@@ -73,57 +82,77 @@ export default function UploadModal({
     setFetchedCoverUrl(null);
     setTitle("");
     setArtist("");
+    setManualQuery("");
+    setMatchMode("auto");
     setSearchCandidates([]);
+    setAutoFetchNote("");
     setErrorMsg("");
     setShowLoginPrompt(false);
   };
 
-  const handleAudioSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      setAudioFile(file);
-      // Only overwrite title from filename if not already pre-filled from Search
-      if (!title.trim()) {
-        const cleanName = file.name.replace(/\.[^/.]+$/, "");
-        setTitle(cleanName);
-      }
+  // Helper: fetch catalog candidates from iTunes/Spotify metadata API
+  const fetchCatalogMatches = async (
+    query: string,
+    limit = 6
+  ): Promise<SearchCandidate[]> => {
+    const res = await fetch(
+      `https://itunes.apple.com/search?term=${encodeURIComponent(
+        query
+      )}&media=music&entity=song&limit=${limit}`
+    );
+    const data = await res.json();
+    if (!Array.isArray(data.results)) return [];
+    return data.results.map((item: any) => ({
+      title: item.trackName,
+      artist: item.artistName,
+      coverUrl: item.artworkUrl100
+        ? item.artworkUrl100.replace("100x100bb", "600x600bb")
+        : null,
+    }));
+  };
 
-      const tempAudio = new Audio();
-      tempAudio.src = URL.createObjectURL(file);
-      tempAudio.onloadedmetadata = () => {
-        if (tempAudio.duration && !isNaN(tempAudio.duration)) {
-          setDetectedDuration(Math.round(tempAudio.duration));
+  // Mode 1: Auto-Fetch single best match and apply immediately
+  const handleAutoFetch = async (overrideQuery?: string) => {
+    const query = (overrideQuery ?? `${title} ${artist}`).trim();
+    if (!query) return;
+
+    setIsSearching(true);
+    setErrorMsg("");
+    setAutoFetchNote("");
+    try {
+      const results = await fetchCatalogMatches(query, 1);
+      if (results.length > 0) {
+        const best = results[0];
+        setTitle(best.title);
+        setArtist(best.artist);
+        if (best.coverUrl) {
+          setFetchedCoverUrl(best.coverUrl);
+          setCoverFile(null);
         }
-        URL.revokeObjectURL(tempAudio.src);
-      };
-      tempAudio.onerror = () => {
-        setDetectedDuration(210);
-      };
+        setAutoFetchNote(`Auto-matched: ${best.title} — ${best.artist}`);
+      } else {
+        setAutoFetchNote("No automatic match found. Try Manual Search.");
+      }
+    } catch {
+      setErrorMsg("Could not auto-fetch metadata.");
+    } finally {
+      setIsSearching(false);
     }
   };
 
-  // Search Spotify/iTunes and show selectable candidates to user
-  const handleSearchCatalog = async () => {
-    const query = `${title} ${artist}`.trim();
-    if (!query) return;
+  // Mode 2: Manual Search with separate query (can be a totally different song!)
+  const handleManualSearch = async () => {
+    const q = manualQuery.trim();
+    if (!q) return;
+
     setIsSearching(true);
     setErrorMsg("");
+    setSearchCandidates([]);
     try {
-      const res = await fetch(
-        `https://itunes.apple.com/search?term=${encodeURIComponent(
-          query
-        )}&media=music&entity=song&limit=5`
-      );
-      const data = await res.json();
-      if (Array.isArray(data.results)) {
-        const list: SearchCandidate[] = data.results.map((item: any) => ({
-          title: item.trackName,
-          artist: item.artistName,
-          coverUrl: item.artworkUrl100
-            ? item.artworkUrl100.replace("100x100bb", "600x600bb")
-            : null,
-        }));
-        setSearchCandidates(list);
+      const results = await fetchCatalogMatches(q, 6);
+      setSearchCandidates(results);
+      if (results.length === 0) {
+        setErrorMsg(`No matches found for "${q}".`);
       }
     } catch {
       setErrorMsg("Could not fetch search suggestions.");
@@ -132,6 +161,7 @@ export default function UploadModal({
     }
   };
 
+  // Clicking a manual result overrides Title, Artist, and Cover with the chosen song
   const handleSelectCandidate = (cand: SearchCandidate) => {
     setTitle(cand.title);
     setArtist(cand.artist);
@@ -139,7 +169,37 @@ export default function UploadModal({
       setFetchedCoverUrl(cand.coverUrl);
       setCoverFile(null);
     }
+    setAutoFetchNote(`Overridden with: ${cand.title} — ${cand.artist}`);
     setSearchCandidates([]);
+  };
+
+  const handleAudioSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setAudioFile(file);
+    const cleanName = file.name.replace(/\.[^/.]+$/, "");
+
+    // Only fill title if not already pre-filled
+    if (!title.trim()) {
+      setTitle(cleanName);
+    }
+
+    // Read duration
+    const tempAudio = new Audio();
+    tempAudio.src = URL.createObjectURL(file);
+    tempAudio.onloadedmetadata = () => {
+      if (tempAudio.duration && !isNaN(tempAudio.duration)) {
+        setDetectedDuration(Math.round(tempAudio.duration));
+      }
+      URL.revokeObjectURL(tempAudio.src);
+    };
+    tempAudio.onerror = () => setDetectedDuration(210);
+
+    // If user is in Auto-Fetch mode and didn't pre-fill from Search, auto-fetch now
+    if (matchMode === "auto" && !initialTitle) {
+      handleAutoFetch(cleanName);
+    }
   };
 
   const handleManualCoverSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -199,7 +259,31 @@ export default function UploadModal({
         headers["Authorization"] = `Bearer ${activeToken}`;
       }
 
-      await api.post("/api/tracks/upload", formData, { headers });
+      const uploadRes = await api.post("/api/tracks/upload", formData, {
+        headers,
+      });
+      const createdTrackId = uploadRes?.data?.id || `local_${Date.now()}`;
+
+      // Copy song & artwork into local device TuneFy_Library vault
+      let coverBlobToSave: Blob | null = coverFile;
+      if (!coverBlobToSave && fetchedCoverUrl) {
+        try {
+          const imgResp = await fetch(fetchedCoverUrl);
+          if (imgResp.ok) coverBlobToSave = await imgResp.blob();
+        } catch {}
+      }
+
+      await saveTrackToLocalVault({
+        id: createdTrackId,
+        title: title.trim(),
+        artist: artist.trim(),
+        duration: detectedDuration,
+        audioFile,
+        originalAudioName: audioFile.name,
+        coverBlob: coverBlobToSave,
+      });
+
+      window.dispatchEvent(new Event("tunefy_vault_updated"));
 
       onUploadSuccess();
       resetForm();
@@ -236,7 +320,7 @@ export default function UploadModal({
 
         <h2 className="text-xl font-bold mb-1">Add Song to Tune-fy</h2>
         <p className="text-xs text-neutral-400 mb-4">
-          Pick your audio file and choose the official song info.
+          Pick your audio file, then auto-fetch or manually override its song info.
         </p>
 
         {(!user || showLoginPrompt) && (
@@ -263,7 +347,7 @@ export default function UploadModal({
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Audio File Selector */}
+          {/* 1. Audio File Selector */}
           <div>
             <label className="text-[11px] font-bold text-neutral-400 uppercase tracking-wider block mb-1">
               1. Choose Audio File (.mp3, .mpeg, .wav, .m4a)*
@@ -287,25 +371,162 @@ export default function UploadModal({
             </div>
           </div>
 
-          {/* Song Title + Catalog Search */}
+          {/* 2. Metadata Source Toggle: Auto-Fetch vs Manual Search Override */}
           <div>
-            <div className="flex items-center justify-between mb-1">
-              <label className="text-[11px] font-bold text-neutral-400 uppercase tracking-wider">
-                2. Song Title
+              <label className="text-[11px] font-bold text-neutral-400 uppercase tracking-wider block mb-1">
+                2. Match Song Info (Auto or Manual)
               </label>
+              <div className="bg-[#1b1b1b] border border-neutral-700/70 rounded-xl p-3 space-y-3">
+            <div className="grid grid-cols-2 gap-1.5 bg-[#121212] p-1 rounded-lg">
               <button
                 type="button"
-                onClick={handleSearchCatalog}
-                disabled={isSearching || !title.trim()}
-                style={{ color: currentTheme.primary }}
-                className="text-[11px] hover:underline flex items-center gap-1 font-semibold disabled:opacity-50"
+                onClick={() => {
+                  setMatchMode("auto");
+                  setSearchCandidates([]);
+                  setErrorMsg("");
+                }}
+                style={
+                  matchMode === "auto"
+                    ? { backgroundColor: currentTheme.primary, color: "#000" }
+                    : undefined
+                }
+                className={`py-1.5 px-2 rounded-md text-[11px] font-bold flex items-center justify-center gap-1.5 transition ${
+                  matchMode === "auto"
+                    ? "shadow"
+                    : "text-neutral-400 hover:text-white"
+                }`}
               >
-                <Search className="w-3 h-3" />
-                <span>
-                  {isSearching ? "Searching..." : "Search Song Match"}
-                </span>
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Auto-Fetch</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMatchMode("manual");
+                  setAutoFetchNote("");
+                  setErrorMsg("");
+                }}
+                style={
+                  matchMode === "manual"
+                    ? { backgroundColor: currentTheme.primary, color: "#000" }
+                    : undefined
+                }
+                className={`py-1.5 px-2 rounded-md text-[11px] font-bold flex items-center justify-center gap-1.5 transition ${
+                  matchMode === "manual"
+                    ? "shadow"
+                    : "text-neutral-400 hover:text-white"
+                }`}
+              >
+                <Search className="w-3.5 h-3.5" />
+                <span>Manual Search</span>
               </button>
             </div>
+
+            {matchMode === "auto" ? (
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] text-neutral-400 leading-snug">
+                  Automatically matches the uploaded song name from Spotify /
+                  catalog.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => handleAutoFetch()}
+                  disabled={isSearching || (!title.trim() && !audioFile)}
+                  style={{ color: currentTheme.primary }}
+                  className="text-[11px] font-bold hover:underline flex-shrink-0 disabled:opacity-50"
+                >
+                  {isSearching ? "Fetching..." : "Auto-Fetch Now"}
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <p className="text-[11px] text-neutral-400 leading-snug">
+                  Search <strong className="text-neutral-200">any song</strong>{" "}
+                  to override the title, artist, and cover on your audio file.
+                </p>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={manualQuery}
+                    onChange={(e) => setManualQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        handleManualSearch();
+                      }
+                    }}
+                    placeholder="Type a different song to search..."
+                    className="flex-1 bg-[#121212] text-white text-xs px-3 py-2 rounded-md border border-neutral-700 outline-none focus:border-white/40 transition"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleManualSearch}
+                    disabled={isSearching || !manualQuery.trim()}
+                    style={{ backgroundColor: currentTheme.primary }}
+                    className="px-3 py-2 text-black text-xs font-extrabold rounded-md hover:opacity-90 active:scale-95 transition disabled:opacity-50 flex-shrink-0"
+                  >
+                    {isSearching ? "..." : "Search"}
+                  </button>
+                </div>
+
+                {/* Selectable candidates to override song metadata */}
+                {searchCandidates.length > 0 && (
+                  <div className="bg-[#121212] border border-neutral-700 rounded-lg p-1.5 space-y-1 max-h-44 overflow-y-auto">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 px-2 py-0.5">
+                      Tap a song to override:
+                    </p>
+                    {searchCandidates.map((cand, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => handleSelectCandidate(cand)}
+                        className="w-full flex items-center justify-between gap-2.5 p-2 rounded-md hover:bg-white/10 text-left transition"
+                      >
+                        <div className="flex items-center gap-2.5 overflow-hidden">
+                          {cand.coverUrl && (
+                            <img
+                              src={cand.coverUrl}
+                              alt={cand.title}
+                              className="w-9 h-9 rounded object-cover flex-shrink-0"
+                            />
+                          )}
+                          <div className="overflow-hidden">
+                            <p className="text-xs font-bold text-white truncate">
+                              {cand.title}
+                            </p>
+                            <p className="text-[11px] text-neutral-400 truncate">
+                              {cand.artist}
+                            </p>
+                          </div>
+                        </div>
+                        <Check
+                          className="w-4 h-4 flex-shrink-0"
+                          style={{ color: currentTheme.primary }}
+                        />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {autoFetchNote && (
+              <p
+                style={{ color: currentTheme.primary }}
+                className="text-[11px] font-semibold truncate"
+              >
+                {autoFetchNote}
+              </p>
+            )}
+          </div>
+        </div>
+
+          {/* 3. Final Song Title */}
+          <div>
+            <label className="text-[11px] font-bold text-neutral-400 uppercase tracking-wider block mb-1">
+              3. Song Title
+            </label>
             <input
               type="text"
               required
@@ -314,51 +535,13 @@ export default function UploadModal({
               placeholder="e.g. Moonlight"
               className="w-full bg-[#181818] text-white text-xs px-3 py-2.5 rounded-md border border-neutral-700 outline-none transition focus:border-white/40"
             />
-
-            {/* User-selectable search candidates */}
-            {searchCandidates.length > 0 && (
-              <div className="mt-2 bg-[#181818] border border-neutral-700 rounded-xl p-2 space-y-1 max-h-44 overflow-y-auto">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 px-2 py-1">
-                  Tap the matching song:
-                </p>
-                {searchCandidates.map((cand, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => handleSelectCandidate(cand)}
-                    className="w-full flex items-center justify-between gap-2.5 p-2 rounded-lg hover:bg-white/10 text-left transition"
-                  >
-                    <div className="flex items-center gap-2.5 overflow-hidden">
-                      {cand.coverUrl && (
-                        <img
-                          src={cand.coverUrl}
-                          alt={cand.title}
-                          className="w-9 h-9 rounded object-cover flex-shrink-0"
-                        />
-                      )}
-                      <div className="overflow-hidden">
-                        <p className="text-xs font-bold text-white truncate">
-                          {cand.title}
-                        </p>
-                        <p className="text-[11px] text-neutral-400 truncate">
-                          {cand.artist}
-                        </p>
-                      </div>
-                    </div>
-                    <Check
-                      className="w-4 h-4 flex-shrink-0"
-                      style={{ color: currentTheme.primary }}
-                    />
-                  </button>
-                ))}
-              </div>
-            )}
           </div>
+        
 
-          {/* Artist Name */}
+          {/* 4. Final Artist Name */}
           <div>
             <label className="text-[11px] font-bold text-neutral-400 uppercase tracking-wider block mb-1">
-              3. Artist Name
+              4. Artist Name
             </label>
             <input
               type="text"
@@ -370,10 +553,10 @@ export default function UploadModal({
             />
           </div>
 
-          {/* Cover Artwork */}
+          {/* 5. Cover Artwork */}
           <div>
             <label className="text-[11px] font-bold text-neutral-400 uppercase tracking-wider block mb-1">
-              4. Cover Artwork
+              5. Cover Artwork
             </label>
             <div className="flex items-center gap-4">
               <div className="w-16 h-16 rounded-md overflow-hidden bg-neutral-900 border border-neutral-700 flex items-center justify-center flex-shrink-0">

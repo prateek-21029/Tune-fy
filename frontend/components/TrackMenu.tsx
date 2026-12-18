@@ -26,6 +26,7 @@ interface TrackMenuProps {
   trackCoverUrl?: string;
   onTrackUpdated?: () => void;
   onTrackDeleted?: () => void;
+  dropDirection?: "up" | "down";
 }
 
 export default function TrackMenu({
@@ -35,6 +36,7 @@ export default function TrackMenu({
   trackCoverUrl = "",
   onTrackUpdated,
   onTrackDeleted,
+  dropDirection = "down",
 }: TrackMenuProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [showPlaylistsSubmenu, setShowPlaylistsSubmenu] = useState(false);
@@ -203,9 +205,11 @@ export default function TrackMenu({
       {/* 3-Dots Dropdown Menu */}
       {isOpen && (
         <div
-          className={`absolute bottom-6 w-48 bg-[#282828] border border-neutral-700/80 rounded-lg py-1 shadow-2xl z-50 select-none ${
-            horizontalAlign === "left" ? "left-0" : "right-0"
-          }`}
+          className={`absolute right-0 w-48 bg-[#282828] border border-neutral-700 rounded-xl shadow-2xl py-1 z-[10005] animate-in fade-in duration-150 ${
+  dropDirection === "up"
+    ? "bottom-full mb-2 slide-in-from-bottom-2"
+    : "top-full mt-2 slide-in-from-top-2"
+}`}
         >
           {/* Edit Song Option */}
           <button
@@ -291,7 +295,8 @@ export default function TrackMenu({
           <div className="bg-[#282828] border border-neutral-700 rounded-2xl w-full max-w-md p-6 relative shadow-2xl text-white">
             <button
               onClick={() => setIsEditOpen(false)}
-              className="absolute top-4 right-4 p-1.5 rounded-full hover:bg-neutral-700 text-neutral-400 hover:text-white"
+              // In TrackMenu.tsx, on the dropdown menu div:
+className="absolute right-0 top-full mt-2 w-48 bg-[#282828] border border-neutral-700 rounded-xl shadow-2xl py-1 z-[10005] animate-in fade-in slide-in-from-top-2 duration-150"
             >
               <X className="w-5 h-5" />
             </button>

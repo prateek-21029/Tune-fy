@@ -8,8 +8,9 @@ import React, {
   useRef,
   useCallback,
 } from "react";
-import axios from "axios";
+import api from "../utils/api";
 import { useAuth } from "./AuthContext";
+import { loadPlayableVaultTracks } from "../utils/localVault";
 
 export interface Track {
   id: string;
@@ -103,6 +104,9 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
   const playPromiseRef = useRef<Promise<void> | null>(null);
   const lastSkipTimeRef = useRef<number>(0);
 
+  // Cache local vault blob URLs by track ID for instant 0ms playback
+  const localVaultMapRef = useRef(new Map());
+
   // Synchronized refs to avoid stale closures
   const repeatModeRef = useRef<RepeatMode>(repeatMode);
   repeatModeRef.current = repeatMode;
@@ -116,8 +120,34 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
   isPlayingRef.current = isPlaying;
   const volumeRef = useRef<number>(volume);
   volumeRef.current = volume;
+  const previousUserIdRef = useRef<number | string | null | undefined>(
+    undefined
+  );
 
-  const previousUserIdRef = useRef<number | string | null | undefined>(undefined);
+  // Load & refresh local vault audio URLs whenever vault updates
+  const refreshLocalVaultCache = useCallback(async () => {
+    try {
+      const localTracks = await loadPlayableVaultTracks();
+      const map = new Map<string, string>();
+      for (const t of localTracks) {
+        map.set(String(t.id), t.audioUrl);
+      }
+      localVaultMapRef.current = map;
+    } catch (err) {
+      console.warn("Could not preload local vault cache:", err);
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshLocalVaultCache();
+    window.addEventListener("tunefy_vault_updated", refreshLocalVaultCache);
+    return () => {
+      window.removeEventListener(
+        "tunefy_vault_updated",
+        refreshLocalVaultCache
+      );
+    };
+  }, [refreshLocalVaultCache]);
 
   const reorderQueue = useCallback((fromIndex: number, toIndex: number) => {
     setQueue((prevQueue) => {
@@ -158,8 +188,8 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
     } catch (err: any) {
       if (err.name !== "AbortError") {
         console.error("Playback error:", err);
-        setIsPlaying(false);
       }
+      setIsPlaying(false);
     } finally {
       playPromiseRef.current = null;
     }
@@ -179,7 +209,7 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
     setIsPlaying(false);
   }, []);
 
-  // Only reset playback if user transitions from logged-in to logged-out
+  // Only reset playback if user transitions from logged in to logged-out
   useEffect(() => {
     const currentUserId = user?.id ?? null;
     if (previousUserIdRef.current !== undefined) {
@@ -233,7 +263,12 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
         } catch {}
       }
 
-      audioRef.current.src = track.audioUrl;
+      // Prefer instant local device vault blob URL if available
+      const localUrl = localVaultMapRef.current?.get?.(String(track.id));
+      audioRef.current.src = localUrl || track.audioUrl;
+      audioRef.current.load();
+      await safePlay();
+      audioRef.current.src = localUrl || track.audioUrl;
       audioRef.current.load();
       await safePlay();
     },
@@ -285,8 +320,8 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
       if (audioRef.current) {
         audioRef.current.currentTime = 0;
         setCurrentTime(0);
-        await safePlay();
       }
+      await safePlay();
       return;
     }
 
@@ -379,20 +414,20 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const audio = new Audio();
+    audio.preload = "auto";
     audio.volume = volumeRef.current;
     audioRef.current = audio;
 
     const handleTimeUpdate = () => setCurrentTime(audio.currentTime);
     const handleLoadedMetadata = () => setDuration(audio.duration || 0);
-
     const handleEnded = async () => {
       if (repeatModeRef.current === "one") {
         if (audioRef.current) {
           audioRef.current.currentTime = 0;
           setCurrentTime(0);
           await safePlay();
+          return;
         }
-        return;
       }
 
       const q = queueRef.current;
@@ -470,7 +505,6 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
         },
       ],
     });
-
     navigator.mediaSession.setActionHandler("play", () => {
       if (audioRef.current && !isPlayingRef.current) togglePlay();
     });
@@ -536,7 +570,6 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
         setVolume(volumeRef.current - 0.05);
       }
     };
-
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [togglePlay, prevTrack, nextTrack, seek, setVolume]);
@@ -544,9 +577,7 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const fetchLikedTracks = async () => {
       try {
-        const res = await axios.get(
-          "https://tunefy-backend.onrender.com/api/liked"
-        );
+        const res = await api.get("/api/liked");
         setLikedTrackIds(res.data);
       } catch {
         setLikedTrackIds([]);
@@ -563,7 +594,6 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
       return "off";
     });
   };
-
   const toggleLyrics = () => {
     setIsLyricsOpen((prev) => !prev);
     if (!isLyricsOpen) {
@@ -571,7 +601,6 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
       setIsDevicesOpen(false);
     }
   };
-
   const toggleQueue = () => {
     setIsQueueOpen((prev) => !prev);
     if (!isQueueOpen) {
@@ -579,10 +608,8 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
       setIsDevicesOpen(false);
     }
   };
-
   const toggleNowPlaying = () => setIsNowPlayingOpen((prev) => !prev);
   const closeNowPlaying = () => setIsNowPlayingOpen(false);
-
   const toggleDevices = () => {
     setIsDevicesOpen((prev) => !prev);
     updateAvailableDevices();
@@ -603,9 +630,7 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
 
   const toggleLike = async (trackId: string) => {
     try {
-      const res = await axios.post(
-        `https://tunefy-backend.onrender.com/api/liked/${trackId}`
-      );
+      const res = await api.post(`/api/liked/${trackId}`);
       if (res.data.status === "liked") {
         setLikedTrackIds((prev) => [...prev, trackId]);
       } else {

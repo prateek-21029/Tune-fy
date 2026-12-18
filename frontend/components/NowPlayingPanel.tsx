@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import axios from "axios";
 import { X, Heart, Check } from "lucide-react";
+import api from "../utils/api";
 import { useAudio } from "../context/AudioContext";
 import { useTheme } from "../context/ThemeContext";
 
@@ -111,10 +111,7 @@ function NotesCard() {
     try {
       const formData = new FormData();
       formData.append("artist_bio", noteText.trim());
-      await axios.patch(
-        `https://tunefy-backend.onrender.com/api/tracks/${currentTrack.id}`,
-        formData
-      );
+      await api.patch(`/api/tracks/${currentTrack.id}`, formData);
       if (updateTrackBio) {
         updateTrackBio(currentTrack.id, noteText.trim());
       }
@@ -142,24 +139,17 @@ function NotesCard() {
           </span>
         )}
       </div>
-
       <textarea
         rows={4}
         value={noteText}
         onChange={(e) => setNoteText(e.target.value)}
         placeholder="Type notes about this song or artist..."
-        style={{
-          borderColor: undefined,
-        }}
         className="w-full bg-[#181818] text-xs text-neutral-200 p-2.5 rounded-lg border border-neutral-700 focus:border-white/40 outline-none resize-y min-h-[90px] transition"
       />
-
       <button
         onClick={handleSaveNote}
         disabled={isSaving}
-        style={{
-          backgroundColor: currentTheme.primary,
-        }}
+        style={{ backgroundColor: currentTheme.primary }}
         className="w-full mt-2 py-2 text-black font-extrabold text-xs rounded-full hover:opacity-90 active:scale-95 transition disabled:opacity-50 shadow-md"
       >
         {isSaving ? "Saving Note..." : "Save Note"}

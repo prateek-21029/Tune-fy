@@ -37,7 +37,7 @@ export default function RootLayout({
                   <Sidebar />
 
                   {/* Main Content Area: pb-36 on mobile to clear mini-player + bottom nav */}
-                  <main className="flex-1 flex flex-col min-w-0 overflow-hidden pb-36 md:pb-20 relative">
+                  <main className="flex-1 flex flex-col min-w-0 overflow-hidden relative">
                     {children}
                   </main>
 

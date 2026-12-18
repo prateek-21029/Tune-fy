@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import axios from "axios";
 import {
   Play,
   Pause,
@@ -21,6 +20,8 @@ import {
   ChevronDown,
   Check,
 } from "lucide-react";
+import api from "../utils/api";
+import TrackMenu from "./TrackMenu";
 import { useAudio } from "../context/AudioContext";
 import { useTheme } from "../context/ThemeContext";
 
@@ -59,8 +60,8 @@ export default function PlayerBar() {
     toggleLike,
     updateTrackBio,
   } = useAudio();
-
   const { currentTheme } = useTheme();
+
   const [isScrubbing, setIsScrubbing] = useState(false);
   const [scrubTime, setScrubTime] = useState(0);
   const [prevVolume, setPrevVolume] = useState<number>(0.8);
@@ -117,10 +118,7 @@ export default function PlayerBar() {
     try {
       const formData = new FormData();
       formData.append("artist_bio", noteText.trim());
-      await axios.patch(
-        `https://tunefy-backend.onrender.com/api/tracks/${currentTrack.id}`,
-        formData
-      );
+      await api.patch(`/api/tracks/${currentTrack.id}`, formData);
       if (updateTrackBio) {
         updateTrackBio(currentTrack.id, noteText.trim());
       }
@@ -144,7 +142,7 @@ export default function PlayerBar() {
   return (
     <>
       {/* 1. MOBILE COMPACT DOCK BAR (< 768px) */}
-      <div className="md:hidden fixed bottom-16 left-2 right-2 z-30 bg-[#181818]/95 backdrop-blur-md border border-white/10 rounded-xl shadow-2xl overflow-hidden select-none">
+      <div className="md:hidden fixed bottom-[62px] left-2 right-2 z-30 bg-[#181818]/95 backdrop-blur-md border border-white/10 rounded-xl shadow-2xl overflow-hidden select-none animate-in slide-in-from-bottom-6 fade-in duration-300 ease-out">
         <div className="w-full h-1 bg-white/10">
           <div
             className="h-full transition-all duration-150"
@@ -154,7 +152,6 @@ export default function PlayerBar() {
             }}
           />
         </div>
-
         <div className="px-3 py-2 flex flex-col gap-1.5">
           <div className="flex items-center justify-between gap-2">
             <div
@@ -179,7 +176,6 @@ export default function PlayerBar() {
                 </div>
               </div>
             </div>
-
             <button
               onClick={() => toggleLike(currentTrack.id)}
               className="p-1.5 text-neutral-400 hover:text-white transition flex-shrink-0 active:scale-90"
@@ -193,7 +189,6 @@ export default function PlayerBar() {
               />
             </button>
           </div>
-
           <div className="flex items-center justify-around pt-1 border-t border-white/5">
             <button
               onClick={toggleShuffle}
@@ -202,14 +197,12 @@ export default function PlayerBar() {
             >
               <Shuffle className="w-4 h-4" />
             </button>
-
             <button
               onClick={prevTrack}
               className="p-1.5 text-neutral-200 hover:text-white active:scale-90 transition"
             >
               <SkipBack className="w-5 h-5 fill-current" />
             </button>
-
             <button
               onClick={togglePlay}
               style={{ backgroundColor: currentTheme.primary }}
@@ -221,14 +214,12 @@ export default function PlayerBar() {
                 <Play className="w-4 h-4 fill-black text-black translate-x-0.5" />
               )}
             </button>
-
             <button
               onClick={nextTrack}
               className="p-1.5 text-neutral-200 hover:text-white active:scale-90 transition"
             >
               <SkipForward className="w-5 h-5 fill-current" />
             </button>
-
             <button
               onClick={toggleRepeat}
               className="p-1.5 transition active:scale-90"
@@ -251,7 +242,7 @@ export default function PlayerBar() {
         <div className="md:hidden fixed inset-0 z-[9000] bg-gradient-to-b from-[#1a1a1a] via-[#121212] to-black overflow-y-auto select-none animate-in slide-in-from-bottom duration-300">
           {/* Primary Full-Viewport Player Section */}
           <div className="min-h-[100dvh] px-6 pt-4 pb-8 flex flex-col justify-between">
-            {/* Header with Collapse & Lyrics Mic */}
+            {/* Header with Collapse & 3-Dots Menu */}
             <div className="flex items-center justify-between text-neutral-400 flex-shrink-0 h-10">
               <button
                 onClick={() => setIsMobileExpanded(false)}
@@ -259,21 +250,22 @@ export default function PlayerBar() {
               >
                 <ChevronDown className="w-6 h-6" />
               </button>
-
               <span className="text-xs font-bold uppercase tracking-widest text-neutral-300">
                 Now Playing
               </span>
-
-              <button
-                onClick={toggleLyrics}
-                className="p-2 -mr-2 rounded-full hover:bg-white/10 transition active:scale-90"
-                style={{
-                  color: isLyricsOpen ? currentTheme.primary : "currentColor",
+              <TrackMenu
+                trackId={currentTrack.id}
+                trackTitle={currentTrack.title}
+                trackArtist={currentTrack.artist}
+                trackCoverUrl={currentTrack.coverUrl}
+                onTrackUpdated={() => {
+                  window.dispatchEvent(new Event("storage"));
                 }}
-                title="Lyrics"
-              >
-                <Mic2 className="w-5 h-5" />
-              </button>
+                onTrackDeleted={() => {
+                  setIsMobileExpanded(false);
+                  window.dispatchEvent(new Event("storage"));
+                }}
+              />
             </div>
 
             {/* Artwork & Track Details */}
@@ -285,7 +277,6 @@ export default function PlayerBar() {
                   className="w-full h-full object-cover"
                 />
               </div>
-
               <div className="w-full flex items-center justify-between px-1">
                 <div className="overflow-hidden pr-2">
                   <h2 className="text-lg font-black text-white truncate">
@@ -295,7 +286,6 @@ export default function PlayerBar() {
                     {currentTrack.artist}
                   </p>
                 </div>
-
                 <button
                   onClick={() => toggleLike(currentTrack.id)}
                   className="p-2 transition active:scale-90 flex-shrink-0"
@@ -332,7 +322,6 @@ export default function PlayerBar() {
                     className="w-full h-1.5 bg-transparent rounded-lg appearance-none cursor-pointer outline-none [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3.5 [&::-webkit-slider-thumb]:h-3.5 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white"
                   />
                 </div>
-
                 <div className="flex items-center justify-between text-[11px] text-neutral-400 font-mono">
                   <span>{formatTime(activeTime)}</span>
                   <span>{formatTime(duration)}</span>
@@ -347,14 +336,12 @@ export default function PlayerBar() {
                 >
                   <Shuffle className="w-5 h-5" />
                 </button>
-
                 <button
                   onClick={prevTrack}
                   className="p-2 text-white active:scale-90 transition"
                 >
                   <SkipBack className="w-6 h-6 fill-white" />
                 </button>
-
                 <button
                   onClick={togglePlay}
                   style={{ backgroundColor: currentTheme.primary }}
@@ -366,19 +353,18 @@ export default function PlayerBar() {
                     <Play className="w-6 h-6 fill-black text-black translate-x-0.5" />
                   )}
                 </button>
-
                 <button
                   onClick={nextTrack}
                   className="p-2 text-white active:scale-90 transition"
                 >
                   <SkipForward className="w-6 h-6 fill-white" />
                 </button>
-
                 <button
                   onClick={toggleRepeat}
                   className="p-2 transition active:scale-90"
                   style={{
-                    color: repeatMode !== "off" ? currentTheme.primary : "#9ca3af",
+                    color:
+                      repeatMode !== "off" ? currentTheme.primary : "#9ca3af",
                   }}
                 >
                   {repeatMode === "one" ? (
@@ -401,7 +387,6 @@ export default function PlayerBar() {
                   <Laptop2 className="w-4 h-4" />
                   <span className="text-[11px] font-semibold">Devices</span>
                 </button>
-
                 <button
                   onClick={toggleLyrics}
                   className="p-2 rounded-lg flex items-center gap-1.5 transition active:scale-95"
@@ -412,7 +397,6 @@ export default function PlayerBar() {
                   <Mic2 className="w-4 h-4" />
                   <span className="text-[11px] font-semibold">Lyrics</span>
                 </button>
-
                 <button
                   onClick={toggleQueue}
                   className="p-2 rounded-lg flex items-center gap-1.5 transition active:scale-95"
@@ -427,7 +411,7 @@ export default function PlayerBar() {
             </div>
           </div>
 
-          {/* Scroll-Down Song Notebook Section (Accessible by scrolling down!) */}
+          {/* Scroll-Down Song Notebook Section */}
           <div className="px-6 pb-12">
             <div className="bg-[#1e1e1e] border border-white/10 rounded-2xl p-4 shadow-xl">
               <div className="flex items-center justify-between mb-2.5">
@@ -449,7 +433,6 @@ export default function PlayerBar() {
                   </span>
                 )}
               </div>
-
               <textarea
                 rows={4}
                 value={noteText}
@@ -457,7 +440,6 @@ export default function PlayerBar() {
                 placeholder="Write notes, lyrics thoughts, or memories for this song..."
                 className="w-full bg-[#121212] text-xs text-neutral-200 p-3 rounded-xl border border-neutral-700 focus:border-white/40 outline-none resize-none"
               />
-
               <button
                 onClick={handleSaveMobileNote}
                 disabled={isSavingNote}
@@ -484,7 +466,6 @@ export default function PlayerBar() {
               className="w-full h-full object-cover"
             />
           </div>
-
           <div className="overflow-hidden pr-2">
             <p
               onClick={toggleNowPlaying}
@@ -499,7 +480,6 @@ export default function PlayerBar() {
               {currentTrack.artist}
             </p>
           </div>
-
           <button
             onClick={() => toggleLike(currentTrack.id)}
             className="text-neutral-400 hover:text-white transition flex-shrink-0 p-1"
@@ -523,14 +503,12 @@ export default function PlayerBar() {
             >
               <Shuffle className="w-4 h-4" />
             </button>
-
             <button
               onClick={prevTrack}
               className="text-neutral-300 hover:text-white transition p-1"
             >
               <SkipBack className="w-5 h-5 fill-current" />
             </button>
-
             <button
               onClick={togglePlay}
               className="w-9 h-9 rounded-full bg-white hover:scale-105 active:scale-95 text-black flex items-center justify-center transition shadow-md"
@@ -541,14 +519,12 @@ export default function PlayerBar() {
                 <Play className="w-4 h-4 fill-black text-black translate-x-0.5" />
               )}
             </button>
-
             <button
               onClick={nextTrack}
               className="text-neutral-300 hover:text-white transition p-1"
             >
               <SkipForward className="w-5 h-5 fill-current" />
             </button>
-
             <button
               onClick={toggleRepeat}
               className="transition relative p-1"
@@ -563,7 +539,6 @@ export default function PlayerBar() {
               )}
             </button>
           </div>
-
           <div className="w-full flex items-center gap-2">
             <span className="text-[11px] text-neutral-400 tabular-nums w-8 text-right font-medium font-mono">
               {formatTime(activeTime)}
@@ -603,7 +578,6 @@ export default function PlayerBar() {
           >
             <NotebookPen className="w-4 h-4" />
           </button>
-
           <button
             onClick={toggleLyrics}
             className="p-1 transition rounded"
@@ -614,7 +588,6 @@ export default function PlayerBar() {
           >
             <Mic2 className="w-4 h-4" />
           </button>
-
           <button
             onClick={toggleQueue}
             className="p-1 transition rounded"
@@ -625,7 +598,6 @@ export default function PlayerBar() {
           >
             <ListMusic className="w-4 h-4" />
           </button>
-
           <button
             onClick={toggleDevices}
             className="p-1 transition rounded"
@@ -636,7 +608,6 @@ export default function PlayerBar() {
           >
             <Laptop2 className="w-4 h-4" />
           </button>
-
           <div className="flex items-center gap-2 group w-28 pl-1">
             <button onClick={handleMuteToggle} className="p-0.5 transition">
               {renderVolumeIcon()}
