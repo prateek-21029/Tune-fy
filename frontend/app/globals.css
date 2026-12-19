@@ -41,8 +41,18 @@ body {
   background-color: rgba(255, 255, 255, 0.35);
 }
 
-/* Firefox support (no buttons, thin, transparent) */
 * {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+  scrollbar-width: none; /* Firefox */
+  -ms-overflow-style: none; /* IE and Edge */
+  -webkit-tap-highlight-color: transparent;
+}
+
+*::-webkit-scrollbar {
+  display: none; /* Chrome, Safari, Android WebView */
+}
+
+.smooth-gpu {
+  transform: translate3d(0, 0, 0);
+  backface-visibility: hidden;
+  will-change: transform, opacity;
 }

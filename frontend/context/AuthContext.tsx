@@ -2,6 +2,9 @@
 
 import React, { createContext, useContext, useState, useEffect } from "react";
 import api from "@/utils/api";
+import AuthTransitionOverlay, {
+  AuthTransitionState,
+} from "../components/AuthTransitionOverlay";
 
 export interface User {
   id: number;
@@ -31,7 +34,10 @@ interface AuthContextType {
     security_answer?: string
   ) => Promise<void>;
   logout: () => void;
-  updateProfile: (data: { displayName?: string; username?: string }) => Promise<void>;
+  updateProfile: (data: {
+    displayName?: string;
+    username?: string;
+  }) => Promise<void>;
   updateAvatar: (file: File) => Promise<void>;
   deleteAccount: () => Promise<void>;
 }
@@ -44,6 +50,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
+  const [transition, setTransition] = useState<AuthTransitionState | null>(
+    null
+  );
 
   useEffect(() => {
     const checkAuthStatus = async () => {
@@ -63,7 +72,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           localStorage.setItem("user", JSON.stringify(res.data));
         }
       } catch (err) {
-        const status = (err as { response?: { status?: number } })?.response?.status;
+        const status = (err as { response?: { status?: number } })?.response
+          ?.status;
         // Only clear session if backend explicitly rejects token as invalid/expired (401/404)
         // Do NOT log out on network hiccups or Render cold starts
         if (status === 401 || status === 404) {
@@ -91,10 +101,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       password: password,
     });
     const { token: jwtToken, user: userData } = res.data;
-    setToken(jwtToken);
-    setUser(userData);
+
+    // 1. Show Welcome overlay immediately
+    setTransition({
+      type: "login",
+      username: userData?.displayName || userData?.username || identifier,
+    });
+
+    // 2. Save to storage right away
     localStorage.setItem("token", jwtToken);
     localStorage.setItem("user", JSON.stringify(userData));
+
+    // 3. Swap to Home screen smoothly AFTER the overlay fades in
+    setTimeout(() => {
+      setToken(jwtToken);
+      setUser(userData);
+    }, 450);
+
+    // 4. Fade the overlay out cleanly
+    setTimeout(() => {
+      setTransition(null);
+    }, 1550);
   };
 
   const register = async (
@@ -112,20 +139,46 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       security_answer,
     });
     const { token: jwtToken, user: userData } = res.data;
-    setToken(jwtToken);
-    setUser(userData);
+
+    setTransition({
+      type: "login",
+      username: userData?.displayName || userData?.username || username,
+    });
+
     localStorage.setItem("token", jwtToken);
     localStorage.setItem("user", JSON.stringify(userData));
+
+    setTimeout(() => {
+      setToken(jwtToken);
+      setUser(userData);
+    }, 450);
+
+    setTimeout(() => {
+      setTransition(null);
+    }, 1550);
   };
 
   const logout = () => {
-    localStorage.removeItem("token");
-    localStorage.removeItem("user");
-    setToken(null);
-    setUser(null);
+    const leavingName = user?.displayName || user?.username;
+    setTransition({ type: "logout", username: leavingName });
+
+    // Delay clearing session slightly so the goodbye overlay fades in smoothly first
+    setTimeout(() => {
+      localStorage.removeItem("token");
+      localStorage.removeItem("user");
+      setToken(null);
+      setUser(null);
+    }, 450);
+
+    setTimeout(() => {
+      setTransition(null);
+    }, 1550);
   };
 
-  const updateProfile = async (data: { displayName?: string; username?: string }) => {
+  const updateProfile = async (data: {
+    displayName?: string;
+    username?: string;
+  }) => {
     const activeToken = token || localStorage.getItem("token");
     const res = await api.patch("/api/auth/profile", data, {
       headers: activeToken ? { Authorization: `Bearer ${activeToken}` } : {},
@@ -153,7 +206,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const deleteAccount = async () => {
     const activeToken =
-      token || (typeof window !== "undefined" ? localStorage.getItem("token") : null);
+      token ||
+      (typeof window !== "undefined" ? localStorage.getItem("token") : null);
     if (!activeToken) {
       logout();
       return;
@@ -163,7 +217,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         headers: { Authorization: `Bearer ${activeToken}` },
       });
     } catch (err) {
-      const status = (err as { response?: { status?: number } })?.response?.status;
+      const status = (err as { response?: { status?: number } })?.response
+        ?.status;
       console.warn("Account was already deleted remotely:", status);
     } finally {
       logout();
@@ -191,6 +246,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }}
     >
       {children}
+      <AuthTransitionOverlay transition={transition} />
     </AuthContext.Provider>
   );
 }

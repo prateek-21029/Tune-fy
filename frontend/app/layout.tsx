@@ -27,8 +27,8 @@ export default function RootLayout({
   return (
     <html lang="en" className="dark">
       <body className="bg-black text-white antialiased overflow-hidden selection:bg-[#3b82f6]/30 select-none">
-        <AuthProvider>
           <ThemeProvider>
+            <AuthProvider>
             <AuthGuard>
               <AudioProvider>
                 {/* Global App Layout Container */}
@@ -57,8 +57,8 @@ export default function RootLayout({
                 <MobileNav />
               </AudioProvider>
             </AuthGuard>
-          </ThemeProvider>
-        </AuthProvider>
+          </AuthProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

@@ -21,6 +21,7 @@ import {
   exportVaultToZip,
   importVaultFromFiles,
 } from "../utils/localVault";
+import ConfirmModal from "./ConfirmModal";
 
 export default function TopHeader() {
   const router = useRouter();
@@ -30,6 +31,7 @@ export default function TopHeader() {
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [themePickerOpen, setThemePickerOpen] = useState(false);
   const [backupModalOpen, setBackupModalOpen] = useState(false);
+  const [isLogoutConfirmOpen, setIsLogoutConfirmOpen] = useState(false);
 
   // Backup modal state
   const [vaultSongCount, setVaultSongCount] = useState(0);
@@ -83,7 +85,9 @@ export default function TopHeader() {
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
       setBackupStatusMsg(
-        `Exported ${trackCount} ${trackCount === 1 ? "song" : "songs"} to ${filename}`
+        `Exported ${trackCount} ${
+          trackCount === 1 ? "song" : "songs"
+        } to ${filename}`
       );
     } catch {
       setBackupStatusMsg("Failed to create ZIP backup.");
@@ -103,7 +107,9 @@ export default function TopHeader() {
       setVaultSongCount(updatedManifest.length);
       window.dispatchEvent(new Event("tunefy_vault_updated"));
       setBackupStatusMsg(
-        `Imported ${importedCount} ${importedCount === 1 ? "song" : "songs"} into TuneFy_Library!`
+        `Imported ${importedCount} ${
+          importedCount === 1 ? "song" : "songs"
+        } into TuneFy_Library!`
       );
     } catch {
       setBackupStatusMsg("Could not read backup archive or folder.");
@@ -229,7 +235,6 @@ export default function TopHeader() {
                   <Edit3 className="w-4 h-4 text-neutral-400" />
                   <span>Edit Profile</span>
                 </button>
-
                 <button
                   onClick={openBackupModal}
                   className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-neutral-200 hover:bg-neutral-700 rounded transition text-left"
@@ -237,13 +242,11 @@ export default function TopHeader() {
                   <FolderArchive className="w-4 h-4 text-neutral-400" />
                   <span>Backup (Export / Import)</span>
                 </button>
-
                 <div className="my-1 border-t border-neutral-700/60" />
-
                 <button
                   onClick={() => {
                     setDropdownOpen(false);
-                    logout();
+                    setIsLogoutConfirmOpen(true);
                   }}
                   className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-red-400 hover:bg-red-500/10 rounded transition text-left"
                 >
@@ -314,7 +317,7 @@ export default function TopHeader() {
               type="file"
               ref={zipImportInputRef}
               onChange={handleImportBackup}
-              accept=".zip,application/zip"
+              accept=".zip, application/zip"
               className="hidden"
             />
             <input
@@ -335,7 +338,9 @@ export default function TopHeader() {
                 className="w-full py-2.5 rounded-xl text-black font-extrabold text-xs flex items-center justify-center gap-2 hover:opacity-90 active:scale-95 transition disabled:opacity-50"
               >
                 <Download className="w-4 h-4" />
-                <span>{isExporting ? "Zipping..." : "Export .ZIP Backup"}</span>
+                <span>
+                  {isExporting ? "Zipping..." : "Export .ZIP Backup"}
+                </span>
               </button>
 
               <button
@@ -345,7 +350,9 @@ export default function TopHeader() {
                 className="w-full py-2.5 rounded-xl bg-neutral-700 hover:bg-neutral-600 text-white font-bold text-xs flex items-center justify-center gap-2 active:scale-95 transition disabled:opacity-50"
               >
                 <Upload className="w-4 h-4" />
-                <span>{isImporting ? "Restoring..." : "Import .ZIP Backup"}</span>
+                <span>
+                  {isImporting ? "Restoring..." : "Import .ZIP Backup"}
+                </span>
               </button>
 
               <button
@@ -361,6 +368,20 @@ export default function TopHeader() {
           </div>
         </div>
       )}
+
+      {/* Smooth Log Out Confirmation Popup */}
+      <ConfirmModal
+        isOpen={isLogoutConfirmOpen}
+        title="Log Out?"
+        description="Are you sure you want to log out of your Tune-fy account?"
+        confirmLabel="Log Out"
+        variant="neutral"
+        onCancel={() => setIsLogoutConfirmOpen(false)}
+        onConfirm={() => {
+          setIsLogoutConfirmOpen(false);
+          logout();
+        }}
+      />
     </>
   );
 }

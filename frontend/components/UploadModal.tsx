@@ -19,6 +19,7 @@ interface UploadModalProps {
   isOpen: boolean;
   onClose: () => void;
   onUploadSuccess: () => void;
+  inline?: boolean;
   initialTitle?: string;
   initialArtist?: string;
   initialCoverUrl?: string;
@@ -34,6 +35,7 @@ export default function UploadModal({
   isOpen,
   onClose,
   onUploadSuccess,
+  inline = false,
   initialTitle,
   initialArtist,
   initialCoverUrl,
@@ -54,7 +56,6 @@ export default function UploadModal({
   const [searchCandidates, setSearchCandidates] = useState<SearchCandidate[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [autoFetchNote, setAutoFetchNote] = useState("");
-
   const [isUploading, setIsUploading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [showLoginPrompt, setShowLoginPrompt] = useState(false);
@@ -74,7 +75,7 @@ export default function UploadModal({
     }
   }, [isOpen, initialTitle, initialArtist, initialCoverUrl]);
 
-  if (!isOpen) return null;
+  if (!isOpen && !inline) return null;
 
   const resetForm = () => {
     setAudioFile(null);
@@ -115,7 +116,6 @@ export default function UploadModal({
   const handleAutoFetch = async (overrideQuery?: string) => {
     const query = (overrideQuery ?? `${title} ${artist}`).trim();
     if (!query) return;
-
     setIsSearching(true);
     setErrorMsg("");
     setAutoFetchNote("");
@@ -144,7 +144,6 @@ export default function UploadModal({
   const handleManualSearch = async () => {
     const q = manualQuery.trim();
     if (!q) return;
-
     setIsSearching(true);
     setErrorMsg("");
     setSearchCandidates([]);
@@ -176,16 +175,13 @@ export default function UploadModal({
   const handleAudioSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-
     setAudioFile(file);
-    const cleanName = file.name.replace(/\.[^/.]+$/, "");
 
-    // Only fill title if not already pre-filled
+    const cleanName = file.name.replace(/\.[^/.]+$/, "");
     if (!title.trim()) {
       setTitle(cleanName);
     }
 
-    // Read duration
     const tempAudio = new Audio();
     tempAudio.src = URL.createObjectURL(file);
     tempAudio.onloadedmetadata = () => {
@@ -196,7 +192,6 @@ export default function UploadModal({
     };
     tempAudio.onerror = () => setDetectedDuration(210);
 
-    // If user is in Auto-Fetch mode and didn't pre-fill from Search, auto-fetch now
     if (matchMode === "auto" && !initialTitle) {
       handleAutoFetch(cleanName);
     }
@@ -211,7 +206,7 @@ export default function UploadModal({
   };
 
   const handleOpenLogin = () => {
-    onClose();
+    if (!inline) onClose();
     if (typeof openAuthModal === "function") {
       openAuthModal();
     }
@@ -251,7 +246,6 @@ export default function UploadModal({
       const activeToken =
         token ||
         (typeof window !== "undefined" ? localStorage.getItem("token") : null);
-
       const headers: Record<string, string> = {
         "Content-Type": "multipart/form-data",
       };
@@ -284,10 +278,9 @@ export default function UploadModal({
       });
 
       window.dispatchEvent(new Event("tunefy_vault_updated"));
-
       onUploadSuccess();
       resetForm();
-      onClose();
+      if (!inline) onClose();
     } catch (err: any) {
       if (err.response?.status === 401) {
         setShowLoginPrompt(true);
@@ -304,9 +297,15 @@ export default function UploadModal({
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-[10000] bg-black/80 flex items-center justify-center p-4 backdrop-blur-sm select-none animate-in fade-in duration-200">
-      <div className="bg-[#282828] border border-neutral-700 rounded-2xl w-full max-w-md p-6 relative shadow-2xl text-white max-h-[90vh] overflow-y-auto">
+  const formContent = (
+    <div
+      className={
+        inline
+          ? "w-full text-white"
+          : "bg-[#282828] border border-neutral-700 rounded-2xl w-full max-w-md p-6 relative shadow-2xl text-white max-h-[90vh] overflow-y-auto"
+      }
+    >
+      {!inline && (
         <button
           onClick={() => {
             resetForm();
@@ -317,66 +316,69 @@ export default function UploadModal({
         >
           <X className="w-5 h-5" />
         </button>
+      )}
 
-        <h2 className="text-xl font-bold mb-1">Add Song to Tune-fy</h2>
-        <p className="text-xs text-neutral-400 mb-4">
-          Pick your audio file, then auto-fetch or manually override its song info.
-        </p>
+      <h2 className={inline ? "text-2xl font-extrabold mb-1" : "text-xl font-bold mb-1"}>
+        Add Song to Tune-fy
+      </h2>
+      <p className="text-xs text-neutral-400 mb-4">
+        Pick your audio file, then auto-fetch or manually override its song info.
+      </p>
 
-        {(!user || showLoginPrompt) && (
-          <div className="mb-4 p-3 bg-blue-500/10 border border-blue-500/30 rounded-xl flex items-center justify-between gap-3 text-xs text-blue-400">
-            <span className="font-semibold leading-relaxed">
-              Kindly log in to add songs to your personal library.
-            </span>
-            <button
-              type="button"
-              onClick={handleOpenLogin}
+      {(!user || showLoginPrompt) && (
+        <div className="mb-4 p-3 bg-blue-500/10 border border-blue-500/30 rounded-xl flex items-center justify-between gap-3 text-xs text-blue-400">
+          <span className="font-semibold leading-relaxed">
+            Kindly log in to add songs to your personal library.
+          </span>
+          <button
+            type="button"
+            onClick={handleOpenLogin}
+            style={{ backgroundColor: currentTheme.primary }}
+            className="px-3 py-1.5 text-black font-extrabold rounded-full flex items-center gap-1.5 transition flex-shrink-0"
+          >
+            <LogIn className="w-3.5 h-3.5" />
+            <span>Log In</span>
+          </button>
+        </div>
+      )}
+
+      {errorMsg && (
+        <div className="mb-4 p-3 bg-red-500/10 border border-red-500/20 rounded-lg text-xs text-red-400 text-center font-medium">
+          {errorMsg}
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {/* 1. Audio File Selector */}
+        <div>
+          <label className="text-[11px] font-bold text-neutral-400 uppercase tracking-wider block mb-1">
+            1. Choose Audio File (.mp3, .mpeg, .wav, .m4a)*
+          </label>
+          <div className="flex items-center gap-3">
+            <label
               style={{ backgroundColor: currentTheme.primary }}
-              className="px-3 py-1.5 text-black font-extrabold rounded-full flex items-center gap-1.5 transition flex-shrink-0"
+              className="px-3.5 py-2 text-black font-bold text-xs rounded cursor-pointer transition hover:opacity-90 flex-shrink-0"
             >
-              <LogIn className="w-3.5 h-3.5" />
-              <span>Log In</span>
-            </button>
-          </div>
-        )}
-
-        {errorMsg && (
-          <div className="mb-4 p-3 bg-red-500/10 border border-red-500/20 rounded-lg text-xs text-red-400 text-center font-medium">
-            {errorMsg}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {/* 1. Audio File Selector */}
-          <div>
-            <label className="text-[11px] font-bold text-neutral-400 uppercase tracking-wider block mb-1">
-              1. Choose Audio File (.mp3, .mpeg, .wav, .m4a)*
+              Select File
+              <input
+                type="file"
+                accept="audio/*,.mp3,.mpeg,.mpg,.wav,.m4a,audio/mpeg,video/mpeg,audio/wav,audio/x-m4a"
+                onChange={handleAudioSelect}
+                className="hidden"
+              />
             </label>
-            <div className="flex items-center gap-3">
-              <label
-                style={{ backgroundColor: currentTheme.primary }}
-                className="px-3.5 py-2 text-black font-bold text-xs rounded cursor-pointer transition hover:opacity-90 flex-shrink-0"
-              >
-                Select File
-                <input
-                  type="file"
-                  accept="audio/*,.mp3,.mpeg,.mpg,.wav,.m4a,audio/mpeg,video/mpeg,audio/wav,audio/x-m4a"
-                  onChange={handleAudioSelect}
-                  className="hidden"
-                />
-              </label>
-              <span className="text-xs text-neutral-300 truncate">
-                {audioFile ? audioFile.name : "No audio file selected"}
-              </span>
-            </div>
+            <span className="text-xs text-neutral-300 truncate">
+              {audioFile ? audioFile.name : "No audio file selected"}
+            </span>
           </div>
+        </div>
 
-          {/* 2. Metadata Source Toggle: Auto-Fetch vs Manual Search Override */}
-          <div>
-              <label className="text-[11px] font-bold text-neutral-400 uppercase tracking-wider block mb-1">
-                2. Match Song Info (Auto or Manual)
-              </label>
-              <div className="bg-[#1b1b1b] border border-neutral-700/70 rounded-xl p-3 space-y-3">
+        {/* 2. Metadata Source Toggle: Auto-Fetch vs Manual Search Override */}
+        <div>
+          <label className="text-[11px] font-bold text-neutral-400 uppercase tracking-wider block mb-1">
+            2. Match Song Info (Auto or Manual)
+          </label>
+          <div className="bg-[#1b1b1b] border border-neutral-700/70 rounded-xl p-3 space-y-3">
             <div className="grid grid-cols-2 gap-1.5 bg-[#121212] p-1 rounded-lg">
               <button
                 type="button"
@@ -399,7 +401,6 @@ export default function UploadModal({
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>Auto-Fetch</span>
               </button>
-
               <button
                 type="button"
                 onClick={() => {
@@ -470,7 +471,6 @@ export default function UploadModal({
                   </button>
                 </div>
 
-                {/* Selectable candidates to override song metadata */}
                 {searchCandidates.length > 0 && (
                   <div className="bg-[#121212] border border-neutral-700 rounded-lg p-1.5 space-y-1 max-h-44 overflow-y-auto">
                     <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 px-2 py-0.5">
@@ -522,88 +522,94 @@ export default function UploadModal({
           </div>
         </div>
 
-          {/* 3. Final Song Title */}
-          <div>
-            <label className="text-[11px] font-bold text-neutral-400 uppercase tracking-wider block mb-1">
-              3. Song Title
-            </label>
-            <input
-              type="text"
-              required
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g. Moonlight"
-              className="w-full bg-[#181818] text-white text-xs px-3 py-2.5 rounded-md border border-neutral-700 outline-none transition focus:border-white/40"
-            />
-          </div>
-        
+        {/* 3. Final Song Title */}
+        <div>
+          <label className="text-[11px] font-bold text-neutral-400 uppercase tracking-wider block mb-1">
+            3. Song Title
+          </label>
+          <input
+            type="text"
+            required
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="e.g. Moonlight"
+            className="w-full bg-[#181818] text-white text-xs px-3 py-2.5 rounded-md border border-neutral-700 outline-none transition focus:border-white/40"
+          />
+        </div>
 
-          {/* 4. Final Artist Name */}
-          <div>
-            <label className="text-[11px] font-bold text-neutral-400 uppercase tracking-wider block mb-1">
-              4. Artist Name
-            </label>
-            <input
-              type="text"
-              required
-              value={artist}
-              onChange={(e) => setArtist(e.target.value)}
-              placeholder="e.g. Dhruv"
-              className="w-full bg-[#181818] text-white text-xs px-3 py-2.5 rounded-md border border-neutral-700 outline-none transition focus:border-white/40"
-            />
-          </div>
+        {/* 4. Final Artist Name */}
+        <div>
+          <label className="text-[11px] font-bold text-neutral-400 uppercase tracking-wider block mb-1">
+            4. Artist Name
+          </label>
+          <input
+            type="text"
+            required
+            value={artist}
+            onChange={(e) => setArtist(e.target.value)}
+            placeholder="e.g. Dhruv"
+            className="w-full bg-[#181818] text-white text-xs px-3 py-2.5 rounded-md border border-neutral-700 outline-none transition focus:border-white/40"
+          />
+        </div>
 
-          {/* 5. Cover Artwork */}
-          <div>
-            <label className="text-[11px] font-bold text-neutral-400 uppercase tracking-wider block mb-1">
-              5. Cover Artwork
-            </label>
-            <div className="flex items-center gap-4">
-              <div className="w-16 h-16 rounded-md overflow-hidden bg-neutral-900 border border-neutral-700 flex items-center justify-center flex-shrink-0">
-                {fetchedCoverUrl ? (
-                  <img
-                    src={fetchedCoverUrl}
-                    alt="Cover preview"
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <ImageIcon className="w-6 h-6 text-neutral-600" />
-                )}
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <label className="w-fit px-3 py-1.5 bg-neutral-700 hover:bg-neutral-600 text-white font-semibold text-xs rounded cursor-pointer transition">
-                  Choose Custom Image
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={handleManualCoverSelect}
-                    className="hidden"
-                  />
-                </label>
-                <span className="text-[11px] text-neutral-400">
-                  {coverFile
-                    ? coverFile.name
-                    : fetchedCoverUrl
-                    ? "Selected cover ready"
-                    : "Optional"}
-                </span>
-              </div>
+        {/* 5. Cover Artwork */}
+        <div>
+          <label className="text-[11px] font-bold text-neutral-400 uppercase tracking-wider block mb-1">
+            5. Cover Artwork
+          </label>
+          <div className="flex items-center gap-4">
+            <div className="w-16 h-16 rounded-md overflow-hidden bg-neutral-900 border border-neutral-700 flex items-center justify-center flex-shrink-0">
+              {fetchedCoverUrl ? (
+                <img
+                  src={fetchedCoverUrl}
+                  alt="Cover preview"
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <ImageIcon className="w-6 h-6 text-neutral-600" />
+              )}
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label className="w-fit px-3 py-1.5 bg-neutral-700 hover:bg-neutral-600 text-white font-semibold text-xs rounded cursor-pointer transition">
+                Choose Custom Image
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handleManualCoverSelect}
+                  className="hidden"
+                />
+              </label>
+              <span className="text-[11px] text-neutral-400">
+                {coverFile
+                  ? coverFile.name
+                  : fetchedCoverUrl
+                  ? "Selected cover ready"
+                  : "Optional"}
+              </span>
             </div>
           </div>
+        </div>
 
-          <button
-            type="submit"
-            disabled={isUploading}
-            style={{ backgroundColor: currentTheme.primary }}
-            className="w-full py-2.5 text-black font-extrabold text-xs rounded-full transition shadow-md flex items-center justify-center gap-2 active:scale-95 disabled:opacity-50 mt-2 hover:opacity-90"
-          >
-            <UploadCloud className="w-4 h-4" />
-            <span>
-              {isUploading ? "Saving to Library..." : "Add to Tune-fy"}
-            </span>
-          </button>
-        </form>
-      </div>
+        <button
+          type="submit"
+          disabled={isUploading}
+          style={{ backgroundColor: currentTheme.primary }}
+          className="w-full py-2.5 text-black font-extrabold text-xs rounded-full transition shadow-md flex items-center justify-center gap-2 active:scale-95 disabled:opacity-50 mt-2 hover:opacity-90"
+        >
+          <UploadCloud className="w-4 h-4" />
+          <span>{isUploading ? "Saving to Library..." : "Add to Tune-fy"}</span>
+        </button>
+      </form>
+    </div>
+  );
+
+  if (inline) {
+    return formContent;
+  }
+
+  return (
+    <div className="fixed inset-0 z-[10000] bg-black/80 flex items-center justify-center p-4 backdrop-blur-sm select-none animate-in fade-in duration-200">
+      {formContent}
     </div>
   );
 }
