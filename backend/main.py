@@ -372,7 +372,7 @@ def register(payload: UserRegister, db: Session = Depends(get_db)):
         password_hash=payload.password.strip(),
         display_name=uname,
         security_question=payload.security_question.strip() if payload.security_question else None,
-        security_answer=payload.security_answer.strip().lower() if payload.security_answer else None,
+        security_answer=payload.security_answer.strip() if payload.security_answer else None,
     )
     db.add(new_user)
     db.commit()
@@ -431,7 +431,7 @@ def reset_password(payload: ResetPasswordRequest, db: Session = Depends(get_db))
     ).first()
     if not user or not user.security_answer:
         raise HTTPException(status_code=404, detail="User not found or no security answer set.")
-    if user.security_answer.strip().lower() != payload.security_answer.strip().lower():
+    if user.security_answer.strip() != payload.security_answer.strip():
         raise HTTPException(status_code=400, detail="Incorrect security answer.")
     user.password_hash = payload.new_password.strip()
     db.commit()
