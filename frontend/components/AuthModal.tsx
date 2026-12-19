@@ -1,4 +1,5 @@
 "use client";
+
 import React, { useState } from "react";
 import api from "../utils/api";
 import {
@@ -16,10 +17,13 @@ import {
 import { useAuth } from "../context/AuthContext";
 
 const PRESET_QUESTIONS = [
+  "What is your pet's name?",
   "What is your favorite bike or car model?",
   "What was the name of your first school?",
   "What is your favorite childhood food?",
   "What city were you born in?",
+  "What is your favorite song or artist?",
+  "What was your childhood nickname?",
   "Custom question (write your own)",
 ];
 
@@ -45,6 +49,7 @@ export default function AuthModal() {
   const [retrievedQuestion, setRetrievedQuestion] = useState("");
   const [resetAnswer, setResetAnswer] = useState("");
   const [newPassword, setNewPassword] = useState("");
+
   const [successMessage, setSuccessMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -71,6 +76,7 @@ export default function AuthModal() {
     setRetrievedQuestion("");
     setResetAnswer("");
     setNewPassword("");
+    setShowPassword(false);
   };
 
   const handleClose = () => {
@@ -84,7 +90,6 @@ export default function AuthModal() {
     e.preventDefault();
     setErrorMessage("");
     setIsLoading(true);
-
     try {
       if (mode === "register") {
         if (!email.trim()) {
@@ -92,24 +97,20 @@ export default function AuthModal() {
           setIsLoading(false);
           return;
         }
-
         const finalQuestion =
           selectedQuestion === "Custom question (write your own)"
             ? customQuestion.trim()
             : selectedQuestion;
-
         if (!finalQuestion) {
           setErrorMessage("Please select or write a security question.");
           setIsLoading(false);
           return;
         }
-
         if (!securityAnswer.trim()) {
           setErrorMessage("Security answer is required for account recovery.");
           setIsLoading(false);
           return;
         }
-
         await register(
           identifier.trim(),
           email.trim(),
@@ -120,7 +121,6 @@ export default function AuthModal() {
       } else {
         await login(identifier.trim(), password);
       }
-
       handleClose();
       setIdentifier("");
       setEmail("");
@@ -141,10 +141,8 @@ export default function AuthModal() {
       setErrorMessage("Please enter your registered email.");
       return;
     }
-
     setErrorMessage("");
     setIsLoading(true);
-
     try {
       const res = await api.post("/api/auth/security-question", {
         email: email.trim(),
@@ -165,32 +163,58 @@ export default function AuthModal() {
       setErrorMessage("Please answer your security question.");
       return;
     }
-
     if (newPassword.length < 4) {
       setErrorMessage("New password must be at least 4 characters.");
       return;
     }
-
     setErrorMessage("");
     setIsLoading(true);
-
     try {
       await api.post("/api/auth/reset-password", {
         email: email.trim(),
         security_answer: resetAnswer.trim(),
         new_password: newPassword,
       });
-
-      setSuccessMessage("Password reset successfully! Log in with your new password.");
+      setSuccessMessage(
+        "Password reset successfully! Log in with your new password."
+      );
       setMode("login");
       setForgotStep(1);
       setPassword("");
+      setShowPassword(false);
     } catch (err: any) {
       setErrorMessage(parseErrorMessage(err));
     } finally {
       setIsLoading(false);
     }
   };
+
+  const renderPasswordToggle = () => (
+    <button
+      type="button"
+      onClick={() => setShowPassword((prev) => !prev)}
+      className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 flex items-center justify-center rounded-full text-neutral-400 hover:text-white hover:bg-white/10 active:scale-90 transition"
+      title={showPassword ? "Hide password" : "Show password"}
+      tabIndex={-1}
+    >
+      <span className="relative w-4 h-4 flex items-center justify-center">
+        <Eye
+          className={`w-4 h-4 absolute transition-all duration-200 ease-out ${
+            showPassword
+              ? "opacity-100 scale-100 rotate-0"
+              : "opacity-0 scale-50 -rotate-45 pointer-events-none"
+          }`}
+        />
+        <EyeOff
+          className={`w-4 h-4 absolute transition-all duration-200 ease-out ${
+            showPassword
+              ? "opacity-0 scale-50 rotate-45 pointer-events-none"
+              : "opacity-100 scale-100 rotate-0"
+          }`}
+        />
+      </span>
+    </button>
+  );
 
   return (
     <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4 backdrop-blur-sm select-none">
@@ -284,14 +308,18 @@ export default function AuthModal() {
                     Security Question (for recovery)
                   </label>
                   <div className="relative">
-                    <HelpCircle className="w-4 h-4 text-neutral-400 absolute left-3 top-3 pointer-events-none" />
+                    <HelpCircle className="w-4 h-4 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <select
                       value={selectedQuestion}
                       onChange={(e) => setSelectedQuestion(e.target.value)}
                       className="w-full bg-[#242424] text-white text-xs pl-9 pr-3 py-2.5 rounded-lg border border-neutral-700 focus:border-[#1db954] outline-none transition appearance-none cursor-pointer"
                     >
                       {PRESET_QUESTIONS.map((q) => (
-                        <option key={q} value={q} className="bg-[#242424] text-white">
+                        <option
+                          key={q}
+                          value={q}
+                          className="bg-[#242424] text-white"
+                        >
                           {q}
                         </option>
                       ))}
@@ -301,23 +329,26 @@ export default function AuthModal() {
 
                 {/* Custom Question input if selected */}
                 {selectedQuestion === "Custom question (write your own)" && (
-                  <div>
-                    <input
-                      type="text"
-                      required
-                      value={customQuestion}
-                      onChange={(e) => setCustomQuestion(e.target.value)}
-                      placeholder="Type your custom question..."
-                      className="w-full bg-[#242424] text-white text-xs px-3 py-2 rounded-lg border border-neutral-700 focus:border-[#1db954] outline-none transition"
-                    />
-                  </div>
+                  <input
+                    type="text"
+                    required
+                    value={customQuestion}
+                    onChange={(e) => setCustomQuestion(e.target.value)}
+                    placeholder="Type your custom question..."
+                    className="w-full bg-[#242424] text-white text-xs px-3 py-2 rounded-lg border border-neutral-700 focus:border-[#1db954] outline-none transition animate-in fade-in slide-in-from-top-1 duration-200"
+                  />
                 )}
 
-                {/* Security Answer */}
+                {/* Security Answer (Case-Sensitive) */}
                 <div>
-                  <label className="text-[11px] font-bold text-neutral-400 uppercase tracking-wider block mb-1">
-                    Security Answer
-                  </label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-[11px] font-bold text-neutral-400 uppercase tracking-wider">
+                      Security Answer
+                    </label>
+                    <span className="text-[10px] font-semibold text-amber-400">
+                      Case-sensitive
+                    </span>
+                  </div>
                   <div className="relative">
                     <KeyRound className="w-4 h-4 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
@@ -325,7 +356,7 @@ export default function AuthModal() {
                       required
                       value={securityAnswer}
                       onChange={(e) => setSecurityAnswer(e.target.value)}
-                      placeholder="Your secret answer (case-insensitive)"
+                      placeholder="Your secret answer (case-sensitive)"
                       className="w-full bg-[#242424] text-white text-xs pl-9 pr-3 py-2.5 rounded-lg border border-neutral-700 focus:border-[#1db954] outline-none transition"
                     />
                   </div>
@@ -361,14 +392,7 @@ export default function AuthModal() {
                   placeholder="Enter password"
                   className="w-full bg-[#242424] text-white text-xs pl-9 pr-10 py-2.5 rounded-lg border border-neutral-700 focus:border-[#1db954] outline-none transition"
                 />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-white"
-                  tabIndex={-1}
-                >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
+                {renderPasswordToggle()}
               </div>
             </div>
 
@@ -377,7 +401,11 @@ export default function AuthModal() {
               disabled={isLoading}
               className="w-full py-2.5 bg-[#1db954] hover:bg-[#1ed760] text-black font-extrabold text-xs rounded-full transition shadow-md mt-2 disabled:opacity-50 active:scale-[0.98]"
             >
-              {isLoading ? "Please wait..." : mode === "register" ? "Sign Up" : "Log In"}
+              {isLoading
+                ? "Please wait..."
+                : mode === "register"
+                ? "Sign Up"
+                : "Log In"}
             </button>
           </form>
         )}
@@ -403,7 +431,6 @@ export default function AuthModal() {
                     />
                   </div>
                 </div>
-
                 <button
                   type="submit"
                   disabled={isLoading}
@@ -418,13 +445,19 @@ export default function AuthModal() {
                   <span className="text-[10px] uppercase font-bold text-[#1db954] tracking-wider block mb-1">
                     Security Question
                   </span>
-                  <p className="text-xs text-white font-medium">{retrievedQuestion}</p>
+                  <p className="text-xs text-white font-medium">
+                    {retrievedQuestion}
+                  </p>
                 </div>
-
                 <div>
-                  <label className="text-[11px] font-bold text-neutral-400 uppercase tracking-wider block mb-1">
-                    Your Answer
-                  </label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-[11px] font-bold text-neutral-400 uppercase tracking-wider">
+                      Your Answer
+                    </label>
+                    <span className="text-[10px] font-semibold text-amber-400">
+                      Case-sensitive
+                    </span>
+                  </div>
                   <div className="relative">
                     <KeyRound className="w-4 h-4 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
@@ -432,12 +465,11 @@ export default function AuthModal() {
                       required
                       value={resetAnswer}
                       onChange={(e) => setResetAnswer(e.target.value)}
-                      placeholder="Type your answer"
+                      placeholder="Type your answer (case-sensitive)"
                       className="w-full bg-[#242424] text-white text-xs pl-9 pr-3 py-2.5 rounded-lg border border-neutral-700 focus:border-[#1db954] outline-none transition"
                     />
                   </div>
                 </div>
-
                 <div>
                   <label className="text-[11px] font-bold text-neutral-400 uppercase tracking-wider block mb-1">
                     New Password
@@ -452,17 +484,9 @@ export default function AuthModal() {
                       placeholder="Enter new password"
                       className="w-full bg-[#242424] text-white text-xs pl-9 pr-10 py-2.5 rounded-lg border border-neutral-700 focus:border-[#1db954] outline-none transition"
                     />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-white"
-                      tabIndex={-1}
-                    >
-                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
+                    {renderPasswordToggle()}
                   </div>
                 </div>
-
                 <button
                   type="submit"
                   disabled={isLoading}
@@ -472,7 +496,6 @@ export default function AuthModal() {
                 </button>
               </form>
             )}
-
             <div className="text-center pt-2">
               <button
                 type="button"
